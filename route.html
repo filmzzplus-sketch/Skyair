@@ -127,13 +127,17 @@ body.locked #qRes [data-add]{display:none}
     <ul id="cgmList"></ul>
     <div class="row" style="margin-top:6px"><button id="cgmClr" class="ghost danger">ลบทั้งหมด</button></div>
 
-    <h2>เช็คตำแหน่งกับจุดอ้างอิง (กันหลง)</h2>
-    <ul id="refList"></ul>
+    <h2>เช็คตำแหน่งกับสนามบิน (กันหลง)</h2>
+    <div class="row">
+      <input id="chkCode" placeholder="รหัสสนามบิน เช่น VTPI หรือ VTPI VTPN" autocapitalize="characters" autocorrect="off" enterkeyhint="done">
+      <button id="chkSet" class="ghost">ตั้งสนามบิน</button>
+    </div>
+    <ul id="refList" style="margin-top:6px"></ul>
     <div class="row" style="margin-top:6px">
       <label class="mute" style="font-size:13px;display:flex;align-items:center;gap:6px">จุดเช็คตามเส้นทาง<input id="chkN" type="number" inputmode="numeric" min="2" max="12" style="width:72px"> จุด</label>
       <button id="chkBtn">⌖ เช็คกับ ตาคลี</button>
     </div>
-    <p class="mute" style="font-size:13px;margin:6px 0 0">เพิ่มจุดอ้างอิงอื่นได้ด้วยปุ่ม ⌖ ในผลค้นหา</p>
+    <p class="mute" style="font-size:13px;margin:6px 0 0">สมมติเครื่องอยู่ที่จุดเช็คแต่ละจุดตามเส้นทาง แล้วบอกมุมและระยะจากเครื่องไปสนามบิน • สถานที่ที่ไม่มีรหัส ค้นหาแล้วกด ⌖ ได้</p>
 
     <h2>ตั้งค่า</h2>
     <div class="grid3">
@@ -221,8 +225,8 @@ tr.terr{background:color-mix(in srgb,var(--amb) 12%,transparent)}
 </section>
 
 <section id="chkOut" hidden style="padding:0 16px 48px;max-width:1240px;margin:0 auto">
-  <h2 style="font-size:22px;margin:0 0 6px">เช็คตำแหน่งกับจุดอ้างอิง</h2>
-  <p class="cap">Radial = มุมแม่เหล็กจากจุดอ้างอิงไปหาจุดเช็ค (ใช้ Var ที่จุดอ้างอิง) • บินไป = มุมแม่เหล็กจากจุดเช็คกลับไปหาจุดอ้างอิง • จุดเช็คแบ่งระยะเท่าๆ กันตลอดเส้นทาง</p>
+  <h2 style="font-size:22px;margin:0 0 6px">เช็คตำแหน่งกับสนามบิน</h2>
+  <p class="cap">สมมติเครื่องอยู่ที่จุดเช็ค (แบ่งระยะเท่าๆ กันตลอดเส้นทาง) • มุม = มุมแม่เหล็กจากเครื่องไปสนามบิน • ระยะ = จากเครื่องไปสนามบิน</p>
   <div id="chkTables"></div>
 </section>
 
@@ -282,9 +286,10 @@ let RES = null, V = null, busy = false, SR = [];
 let cgm = LS.get('ska_cgm', []);
 let mode = pts.length < 2 ? 'route' : 'view';   // view = ดูอย่างเดียว แตะแผนที่ไม่เพิ่มอะไร   // Ground mark ที่เพิ่มเอง
 const saveCgm = () => LS.set('ska_cgm', cgm);
-// จุดอ้างอิงสำหรับเช็คตำแหน่ง ค่าเริ่มต้น = ARP ตาคลี (AIP: 151638.35N 1001745.10E, TACAN TKL ในสนาม)
-let refs = LS.get('ska_refs', null) || [{name: 'ตาคลี VTPI', lat: 15.277319, lng: 100.295861}];
-const saveRefs = () => LS.set('ska_refs', refs);
+// สนามบินสำหรับเช็คตำแหน่ง (หาพิกัดจากรหัส ICAO) • VTPI มีพิกัดในตัว: ARP ตาม AIP 151638.35N 1001745.10E
+const KNOWN = {VTPI: {code: 'VTPI', name: 'Takhli', lat: 15.277319, lng: 100.295861}};
+let refs = LS.get('ska_refs2', null) || [KNOWN.VTPI];
+const saveRefs = () => LS.set('ska_refs2', refs);
 
 // ===== แผนที่ =====
 const map = L.map('map', {zoomControl:true}).setView([14.9, 100.4], 8);
@@ -505,7 +510,7 @@ async function search(){
   }catch{}
   SR = out;
   $('qRes').innerHTML = out.map((x, i) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span>
-    <span class="row" style="flex-wrap:nowrap"><button class="ghost" data-see="${i}">ดู</button><button class="ghost" data-gm="${i}">+ GM</button><button class="ghost" data-ref="${i}" aria-label="ตั้งเป็นจุดอ้างอิง">⌖</button><button data-add="${i}">+ จุด</button></span></li>`).join('')
+    <span class="row" style="flex-wrap:nowrap"><button class="ghost" data-see="${i}">ดู</button><button class="ghost" data-gm="${i}">+ GM</button><button class="ghost" data-ref="${i}" aria-label="ใช้เช็คตำแหน่ง">⌖</button><button data-add="${i}">+ จุด</button></span></li>`).join('')
     || '<li class="mute">ไม่พบ ลองพิมพ์ชื่ออื่น หรือแตะบนแผนที่แทน</li>';
 }
 $('qGo').addEventListener('click', search);
@@ -516,7 +521,7 @@ $('qRes').addEventListener('click', e => {
   map.setView([x.lat, x.lng], Math.max(map.getZoom(), 11));
   if(b.dataset.add != null){ addPt(x); $('qRes').innerHTML = ''; $('q').value = ''; }
   if(b.dataset.gm != null){ addCgm(x, x.name); $('qRes').innerHTML = ''; $('q').value = ''; }
-  if(b.dataset.ref != null){ refs.push({name: x.name, lat: x.lat, lng: x.lng}); saveRefs(); S.chk = true; saveS(); renderChk(); $('qRes').innerHTML = ''; $('q').value = ''; }
+  if(b.dataset.ref != null){ refs.push({code: /^[A-Z]{4}$/.test(x.name) ? x.name : '', name: x.sub && /^[A-Z]{4}$/.test(x.name) ? x.sub : x.name, lat: x.lat, lng: x.lng}); saveRefs(); S.chk = true; saveS(); renderChk(); $('qRes').innerHTML = ''; $('q').value = ''; }
 });
 
 // ===== ตั้งค่า =====
@@ -695,57 +700,81 @@ function refresh(){
   V = Object.assign({}, base, {marks: [...base.marks, ...cm].sort((a, b) => a.from0 - b.from0)});
   drawMarks(); renderResults(); renderCgm();
 }
-// ===== เช็คกับจุดอ้างอิง =====
+// ===== เช็คกับสนามบิน: สมมติเครื่องอยู่ที่จุดเช็ค =====
 const chkLayer = L.layerGroup().addTo(map);
+const rTag = r => r.code || r.name.split(' ')[0];
 function chkPts(n){
   const legs = mkLegs(); if(!legs.length) return [];
   const total = legs.reduce((s, lg) => s + lg.len, 0);
   return Array.from({length: n}, (_, k) => {
     const d = total*k/(n - 1), lg = legs.find(l => d <= l.cum + l.len + 1e-6) || legs[legs.length - 1];
-    const p = lg.pt(Math.min(lg.fl, Math.max(0, (d - lg.cum)/lg.sc)), 0);
-    return {k, d, lat: p.lat, lng: p.lng, leg: lg.i, tag: k === 0 ? 'ต้นทาง' : k === n - 1 ? 'ปลายทาง' : ''};
+    const fcp = Math.min(lg.len, Math.max(0, d - lg.cum)), p = lg.pt(fcp/lg.sc, 0);
+    return {k, d, fcp, lat: p.lat, lng: p.lng, leg: lg.i, tag: k === 0 ? 'ต้นทาง' : k === n - 1 ? 'ปลายทาง' : ''};
   });
 }
-function chkCalc(r, c){
-  return {rad: norm(brg(r, c) - VAR(r.lat, r.lng)), dist: dist(r, c), to: norm(brg(c, r) - VAR(c.lat, c.lng))};
+// มุมแม่เหล็กจากเครื่อง (จุดเช็ค) ไปสนามบิน ใช้ Var ที่ตำแหน่งเครื่อง
+const chkCalc = (r, c) => ({to: norm(brg(c, r) - VAR(c.lat, c.lng)), dist: dist(c, r)});
+const chkNum = () => Math.min(12, Math.max(2, S.chkN || 5));
+async function setCodes(){
+  const codes = [...new Set(($('chkCode').value.toUpperCase().match(/\b[A-Z]{4}\b/g) || []))];
+  if(!codes.length) return status('พิมพ์รหัสสนามบิน 4 ตัว เช่น VTPI', true);
+  const need = codes.filter(c => !refs.some(r => r.code === c));
+  const found = {};
+  need.forEach(c => { if(KNOWN[c]) found[c] = KNOWN[c]; });
+  const ask = need.filter(c => !found[c]);
+  if(ask.length){
+    status('กำลังหาพิกัดสนามบิน ' + ask.join(' ') + '…');
+    try{
+      const j = await overpass(`[out:json][timeout:25];nwr["icao"~"^(${ask.join('|')})$"];out center;`);
+      (j.elements || []).forEach(e => { const c = (e.tags?.icao || '').toUpperCase(), lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+        if(c && lat != null && !found[c]) found[c] = {code: c, name: e.tags['name:en'] || e.tags.name || c, lat, lng}; });
+    }catch(e){ return status('หาพิกัดไม่สำเร็จ (' + e.message + ') ตรวจอินเทอร์เน็ตแล้วลองใหม่', true); }
+  }
+  // เรียงตามที่พิมพ์ เก็บตัวที่มีอยู่แล้วไว้
+  refs = codes.map(c => refs.find(r => r.code === c) || found[c]).filter(Boolean).concat(refs.filter(r => !r.code));
+  saveRefs(); S.chk = true; saveS(); renderChk();
+  const miss = codes.filter(c => !refs.some(r => r.code === c));
+  status(miss.length ? `ไม่พบรหัส ${miss.join(' ')} ในแผนที่ ลองค้นหาชื่อสนามบินแล้วกด ⌖ แทน` : `ตั้งสนามบินสำหรับเช็คแล้ว: ${codes.join(' ')}`, !!miss.length);
+  $('chkCode').value = '';
 }
 function renderChk(){
-  const n = Math.min(12, Math.max(2, S.chkN || 5));
+  const n = chkNum();
   $('chkN').value = n;
-  $('refList').innerHTML = refs.map((r, i) => `<li><span class="refpin" style="width:26px;height:26px;font-size:15px">⌖</span><span>${esc(r.name)}<small class="mute" style="display:block;font-size:12px">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)} • Var ${varTxt(VAR(r.lat, r.lng))}</small></span><button class="ghost" data-rrm="${i}" aria-label="ลบจุดอ้างอิง">✕</button></li>`).join('')
-    || '<li class="mute" style="display:block">ยังไม่มีจุดอ้างอิง — ค้นหาแล้วกด ⌖</li>';
-  $('chkBtn').textContent = S.chk ? 'ซ่อนการเช็ค' : refs.length === 1 ? `⌖ เช็คกับ ${refs[0].name.split(' ')[0]}` : '⌖ เช็คกับจุดอ้างอิง';
+  $('refList').innerHTML = refs.map((r, i) => `<li><span class="refpin" style="width:26px;height:26px;font-size:15px">⌖</span><span><b>${esc(rTag(r))}</b> ${r.code ? esc(r.name) : ''}<small class="mute" style="display:block;font-size:12px">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)}</small></span><button class="ghost" data-rrm="${i}" aria-label="เอาออก">✕</button></li>`).join('')
+    || '<li class="mute" style="display:block">ยังไม่มีสนามบิน — พิมพ์รหัสแล้วกด "ตั้งสนามบิน"</li>';
+  $('chkBtn').textContent = S.chk ? 'ซ่อนการเช็ค' : refs.length ? `⌖ เช็คกับ ${refs.map(rTag).join(' ')}` : '⌖ เช็ค';
   $('chkBtn').classList.toggle('on', !!S.chk); $('btnChk').classList.toggle('on', !!S.chk);
   chkLayer.clearLayers();
   const show = S.chk && refs.length && pts.length >= 2;
   $('chkOut').hidden = !show;
   if(!show) return;
-  const cps = chkPts(n), short = r => r.name.split(' ')[0];
+  const cps = chkPts(n), tas = S.tas || 0;
   refs.forEach(r => {
     chkLayer.addLayer(L.marker([r.lat, r.lng], {interactive:false, icon: L.divIcon({className:'', html:'<span class="refpin">⌖</span>', iconSize:[30,30], iconAnchor:[15,15]})})
-      .bindTooltip(esc(r.name), {permanent:true, direction:'bottom', offset:[0, 14], className:'lbl chk'}));
-    cps.forEach(c => chkLayer.addLayer(L.polyline([[r.lat, r.lng], [c.lat, c.lng]], {color:'#1e3a8a', weight:1.5, dashArray:'2 6', opacity:.8, interactive:false})));
+      .bindTooltip(esc(rTag(r)), {permanent:true, direction:'bottom', offset:[0, 14], className:'lbl chk'}));
+    cps.forEach(c => chkLayer.addLayer(L.polyline([[c.lat, c.lng], [r.lat, r.lng]], {color:'#1e3a8a', weight:1.5, dashArray:'2 6', opacity:.8, interactive:false})));
   });
   cps.forEach(c => {
-    const txt = refs.map(r => { const v = chkCalc(r, c); return `${refs.length > 1 ? esc(short(r)) + ' ' : ''}${pad3(v.rad)}°/${Math.round(v.dist)} NM`; }).join('<br>');
+    const txt = refs.map(r => { const v = chkCalc(r, c); return `${esc(rTag(r))} ${pad3(v.to)}°/${Math.round(v.dist)} NM`; }).join('<br>');
     chkLayer.addLayer(L.marker([c.lat, c.lng], {interactive:false, icon: L.divIcon({className:'', html:`<span class="chkpin">C${c.k + 1}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
       .bindTooltip(txt, {permanent:true, direction:'left', offset:[-12, 0], className:'lbl chk'}));
   });
-  const tas = S.tas || 0;
   $('chkTables').innerHTML = refs.map(r => `<article class="leg"><header style="border-left-color:#1e3a8a">
-      <h3>เช็คกับ ${esc(r.name)}</h3><p class="meta">Var ที่จุดอ้างอิง ${varTxt(VAR(r.lat, r.lng))} • ${n} จุดเช็คตลอดเส้นทาง</p></header>
-    <div class="scroll"><table class="stack"><thead><tr><th>จุดเช็ค</th><th>จากต้นทาง</th><th>Radial จาก ${esc(short(r))} (°M)</th><th>ระยะจาก ${esc(short(r))}</th><th>บินไป ${esc(short(r))} (°M)</th></tr></thead><tbody>
+      <h3>เช็คกับ ${esc(rTag(r))}${r.code ? ' ' + esc(r.name) : ''}</h3><p class="meta">${n} จุดเช็คตลอดเส้นทาง • มุมเป็นมุมแม่เหล็กจากเครื่องไป ${esc(rTag(r))}</p></header>
+    <div class="scroll"><table class="stack"><thead><tr><th>จุดเช็ค (เครื่อง)</th><th>จาก CP</th><th>จากต้นทาง</th><th>มุมไป ${esc(rTag(r))} (°M)</th><th>ระยะไป ${esc(rTag(r))}</th></tr></thead><tbody>
     ${cps.map(c => { const v = chkCalc(r, c); return `<tr data-c="${c.k}">
       <td data-l="จุดเช็ค"><b>C${c.k + 1}</b>${c.tag ? `<small>${c.tag}</small>` : `<small>ขา ${esc(pts[c.leg]?.name)} → ${esc(pts[c.leg + 1]?.name)}</small>`}</td>
+      <td data-l="จาก ${esc(pts[c.leg]?.name)}"><b>${f1(c.fcp)} NM</b><small>จาก ${esc(pts[c.leg]?.name)}${tas ? ' • ' + fmtMin(c.fcp/tas*60) : ''}</small></td>
       <td data-l="จากต้นทาง"><b>${f1(c.d)} NM</b>${tas ? `<small>${fmtMin(c.d/tas*60)} ชม.:นาที</small>` : ''}</td>
-      <td data-l="Radial"><b>${pad3(v.rad)}°</b></td>
-      <td data-l="ระยะ"><b>${f1(v.dist)} NM</b></td>
-      <td data-l="บินไป"><b>${pad3(v.to)}°</b></td></tr>`; }).join('')}
+      <td data-l="มุมไป ${esc(rTag(r))}"><b>${pad3(v.to)}°</b></td>
+      <td data-l="ระยะไป ${esc(rTag(r))}"><b>${f1(v.dist)} NM</b></td></tr>`; }).join('')}
     </tbody></table></div></article>`).join('');
 }
+$('chkSet').addEventListener('click', setCodes);
+$('chkCode').addEventListener('keydown', e => { if(e.key === 'Enter') setCodes(); });
 $('btnChk').addEventListener('click', () => $('chkBtn').click());
 $('chkBtn').addEventListener('click', () => {
-  if(!refs.length) return status('ยังไม่มีจุดอ้างอิง ค้นหาแล้วกด ⌖', true);
+  if(!refs.length) return status('พิมพ์รหัสสนามบินแล้วกด "ตั้งสนามบิน" ก่อน', true);
   if(pts.length < 2) return status('ต้องมีเส้นทางอย่างน้อย 2 จุดก่อน', true);
   S.chk = !S.chk; saveS(); renderChk();
   if(S.chk){ const g = L.featureGroup(chkLayer.getLayers().filter(l => l.getLatLng)); routeLine.getLatLngs().length && map.fitBounds(g.getBounds().extend(routeLine.getBounds()), {padding:[40,40]}); }
@@ -757,7 +786,7 @@ $('refList').addEventListener('click', e => {
 });
 $('chkTables').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-c]'); if(!tr) return;
-  const c = chkPts(Math.min(12, Math.max(2, S.chkN || 5)))[+tr.dataset.c]; if(!c) return;
+  const c = chkPts(chkNum())[+tr.dataset.c]; if(!c) return;
   map.setView([c.lat, c.lng], Math.max(map.getZoom(), 11)); $('map').scrollIntoView({behavior:'smooth', block:'center'});
 });
 
@@ -1024,8 +1053,8 @@ $('xTxt').addEventListener('click', async () => {
     lines.push('');
   });
   if(S.chk && refs.length) refs.forEach(r => {
-    lines.push(`เช็คกับ ${r.name} (Radial °M / ระยะ / บินไป °M)`);
-    chkPts(Math.min(12, Math.max(2, S.chkN || 5))).forEach(c => { const v = chkCalc(r, c); lines.push(`  C${c.k + 1} ${f1(c.d)} NM จากต้นทาง  R${pad3(v.rad)}° / ${f1(v.dist)} NM  บินไป ${pad3(v.to)}°`); });
+    lines.push(`เช็คกับ ${rTag(r)} (สมมติเครื่องอยู่ที่จุดเช็ค: มุมไป ${rTag(r)} °M / ระยะ)`);
+    chkPts(chkNum()).forEach(c => { const v = chkCalc(r, c); lines.push(`  C${c.k + 1}  ${f1(c.fcp)} NM จาก ${pts[c.leg]?.name} / ${f1(c.d)} NM จากต้นทาง  →${rTag(r)} ${pad3(v.to)}° ${f1(v.dist)} NM`); });
     lines.push('');
   });
   const text = lines.join('\n');
