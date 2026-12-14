@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#020617">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SkyNav">
+<title>SkyNav</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;background:#0f172a;color:#e2e8f0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#hud{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:3px;background:#020617}
+.box{background:#1e293b;border-radius:7px;padding:3px 2px;text-align:center;min-width:0}
+.box small{display:block;font-size:10px;color:#94a3b8;white-space:nowrap}
+.box b{font-size:17px;color:#4ade80;font-variant-numeric:tabular-nums;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box.stale b{color:#64748b !important}
+#mapWrap{flex:1;min-height:0;position:relative}
+#map{position:absolute;inset:0;background:#0f172a}
+#banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-direction:column;gap:4px;pointer-events:none;max-width:70%}
+#banner div{background:#dc2626ee;color:#fff;font-weight:bold;padding:6px 10px;border-radius:8px;font-size:14px;text-align:center}
+#banner div.y{background:#a16207ee;font-weight:normal}
+#mapBtns{position:absolute;left:10px;bottom:22px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+#mapBtns button{width:46px;height:46px;font-size:21px;padding:0;background:#1e293bdd;border:2px solid #475569;border-radius:10px}
+#mapBtns button.on{background:#15803d;border-color:#4ade80}
+#mapBtns #btnEdit.on{background:#a16207;border-color:#facc15}
+#tabs{display:flex;background:#020617;overflow-x:auto}
+#tabs button{flex:1;background:#1e293b;border-radius:0;padding:9px 3px;font-size:13px;white-space:nowrap}
+#tabs button.on{background:#2563eb}
+#panel{height:38vh;overflow:auto;padding:8px;background:#020617;-webkit-overflow-scrolling:touch}
+.tab{display:none}.tab.on{display:block}
+.row{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:center}
+button,input,select{padding:7px 9px;border-radius:6px;border:none;font-size:16px}
+button,label.btn{background:#2563eb;color:#fff;cursor:pointer;font-size:14px}
+label.btn{padding:7px 9px;border-radius:6px;display:inline-block}
+button.red{background:#dc2626}button.green{background:#16a34a}
+button.sm{padding:4px 8px;font-size:12px}
+input,select{background:#1e293b;color:#fff}
+input{width:80px}
+input.wide{width:180px;flex:1}
+input[type=checkbox]{width:auto}
+label{font-size:13px;color:#cbd5e1}
+h4{margin:10px 0 4px;color:#93c5fd}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:5px 2px;border-bottom:1px solid #334155;text-align:center}
+tbody tr{cursor:pointer}
+tr.active{background:#14532d}
+td.l{text-align:left}
+td small{display:block;color:#94a3b8;font-size:11px}
+pre{white-space:pre-wrap;background:#1e293b;padding:8px;border-radius:6px;font-size:13px;margin:4px 0 8px;-webkit-user-select:text;user-select:text}
+.res{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.note{font-size:12px;color:#94a3b8;margin:4px 0}
+.warn{color:#f87171}
+.rec{color:#f87171;font-weight:bold}
+.leaflet-control-layers label{color:#0f172a;font-size:14px}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="box gps"><small>GS (kt)</small><b id="gs">--</b></div>
+  <div class="box gps"><small>GPS ALT (ft)</small><b id="alt">--</b></div>
+  <div class="box gps"><small>TRK (°)</small><b id="trk">--</b></div>
+  <div class="box"><small>DTK (°)</small><b id="dtk">--</b></div>
+  <div class="box gps"><small>XTK (NM)</small><b id="xtk">--</b></div>
+  <div class="box"><small>ถัดไป</small><b id="nxt">--</b></div>
+  <div class="box gps"><small>DIST (NM)</small><b id="dist">--</b></div>
+  <div class="box gps"><small>BRG (°T)</small><b id="brg">--</b></div>
+  <div class="box gps"><small>ETE</small><b id="ete">--</b></div>
+  <div class="box gps"><small>ETA</small><b id="eta">--</b></div>
+</div>
+
+<div id="mapWrap">
+  <div id="map"></div>
+  <div id="banner"></div>
+  <div id="mapBtns">
+    <button id="btnEdit" onclick="toggleEdit()" title="แก้ไขแผน (แตะแผนที่เพิ่มจุด)">✏️</button>
+    <button id="btnFollow" class="on" onclick="setFollow(true)" title="ตามตำแหน่งเครื่อง">📍</button>
+  </div>
+</div>
+
+<div id="tabs">
+  <button data-t="plan" class="on">🗺 แผน</button>
+  <button data-t="wind">💨 ลม</button>
+  <button data-t="wx">🌦 อากาศ</button>
+  <button data-t="apt">🛫 สนาม</button>
+  <button data-t="nrst">🆘 ใกล้สุด</button>
+  <button data-t="log">📒 บันทึก</button>
+</div>
+
+<div id="panel">
+  <!-- แผนการบิน -->
+  <div class="tab on" id="t-plan">
+    <div class="row">
+      <button onclick="nextWp()">⏭ ถัดไป</button>
+      <button onclick="undoWp()">↩ ลบล่าสุด</button>
+      <button onclick="exportPlanGpx()">⬇ GPX</button>
+      <label class="btn">⬆ นำเข้า GPX<input type="file" id="gpxIn" hidden></label>
+      <button class="red" onclick="clearPlan()">🗑</button>
+    </div>
+    <p class="note">กด ✏️ บนแผนที่ก่อนแล้วแตะเพื่อเพิ่มจุด • แตะแถวในตาราง = บินตรงไปจุดนั้น (Direct-To)</p>
+    <table>
+      <thead><tr><th>#</th><th>จุด</th><th>TC</th><th>MH</th><th>NM</th><th>GS</th><th>ETE</th><th>L</th></tr></thead>
+      <tbody id="legs"></tbody>
+      <tfoot><tr><th colspan="4">รวม</th><th id="totNm">0</th><th></th><th id="totT">0:00</th><th id="totF">0</th></tr></tfoot>
+    </table>
+    <p class="note" id="fuelNote"></p>
+    <p class="note" id="remNote"></p>
+
+    <h4>แผนที่ออฟไลน์ (ทำก่อนขึ้นบิน ตอนมี Wi-Fi)</h4>
+    <div class="row">
+      <label>ซูมถึง <select id="offZ"><option>11</option><option>12</option><option selected>13</option><option>14</option></select></label>
+      <label>กว้าง ± <input id="offW" type="number" inputmode="decimal" value="5" style="width:56px"> NM</label>
+    </div>
+    <div class="row">
+      <button onclick="dlRoute()">⬇ ตามเส้นทาง</button>
+      <button onclick="dlView()">⬇ พื้นที่บนจอ</button>
+      <button class="red" id="dlStop" onclick="dlBusy=false" hidden>⏹ หยุด</button>
+      <button class="sm red" onclick="clearTiles()">ล้างแผนที่ที่เก็บไว้</button>
+    </div>
+    <p class="note" id="offNote">ดาวน์โหลดตามแผนที่ที่เลือกอยู่ (ดาวเทียม/ภูมิประเทศ) รวมชื่อสถานที่และน่านฟ้าถ้าเปิดไว้</p>
+    <p class="note" id="offStore"></p>
+  </div>
+
+  <!-- ลม / น้ำมัน -->
+  <div class="tab" id="t-wind">
+    <div class="row">
+      <label>TAS (kt) <input id="tas" type="number" inputmode="decimal"></label>
+      <label>ลมจาก (°T) <input id="wd" type="number" inputmode="decimal"></label>
+      <label>ลม (kt) <input id="ws" type="number" inputmode="decimal"></label>
+      <label>Var (E+/W−) <input id="vr" type="number" inputmode="text"></label>
+    </div>
+    <div class="row">
+      <label>ใช้น้ำมัน (L/hr) <input id="burn" type="number" inputmode="decimal"></label>
+      <label>น้ำมันบนเครื่อง (L) <input id="fob" type="number" inputmode="decimal"></label>
+      <label>สำรอง (นาที) <input id="resv" type="number" inputmode="decimal"></label>
+    </div>
+    <div class="row"><label><input type="checkbox" id="utc"> แสดงเวลาเป็น UTC (Z)</label></div>
+    <p class="note">ค่าเหล่านี้ใช้คำนวณทุกช่วงในแผนการบิน • น้ำมันคงเหลือระหว่างบินนับจากเวลาที่กด "เริ่มบิน"</p>
+    <h4>เครื่องคิดเลขสามเหลี่ยมลม</h4>
+    <div class="row"><label>TC (°) <input id="calcTc" type="number" inputmode="decimal" value="360"></label></div>
+    <div class="res">
+      <div class="box"><small>WCA</small><b id="cWca">--</b></div>
+      <div class="box"><small>TH</small><b id="cTh">--</b></div>
+      <div class="box"><small>MH</small><b id="cMh">--</b></div>
+      <div class="box"><small>GS (kt)</small><b id="cGs">--</b></div>
+      <div class="box"><small>ลมหัว/ท้าย</small><b id="cHw">--</b></div>
+      <div class="box"><small>ลมขวาง</small><b id="cXw">--</b></div>
+    </div>
+  </div>
+
+  <!-- สภาพอากาศ -->
+  <div class="tab" id="t-wx">
+    <div class="row">
+      <input id="wxId" class="wide" placeholder="ICAO เช่น VTBS VTBD" autocapitalize="characters" autocorrect="off">
+      <button onclick="getWx()">ดึง METAR/TAF</button>
+    </div>
+    <div class="row"><button class="sm" onclick="useMetarWind()">ใช้ลมจาก METAR</button></div>
+    <div id="wxOut"><p class="note">ข้อมูลจาก aviationweather.gov • ข้อมูลล่าสุดจะเก็บไว้ดูตอนออฟไลน์</p></div>
+  </div>
+
+  <!-- สนามบิน -->
+  <div class="tab" id="t-apt">
+    <div class="row">
+      <input id="apiKey" class="wide" placeholder="OpenAIP API key" autocapitalize="off" autocorrect="off">
+      <button onclick="saveKey()">บันทึก</button>
+    </div>
+    <div class="row">
+      <input id="cc" style="width:58px" maxlength="2" autocapitalize="characters" autocorrect="off">
+      <button class="green" onclick="dlApts()">⬇ โหลดสนามบินทั้งประเทศ</button>
+    </div>
+    <p class="note" id="aptNote"></p>
+    <div class="row">
+      <input id="aptQ" class="wide" placeholder="ค้นหา เช่น VTBS, Hua Hin" autocorrect="off">
+      <button onclick="searchApt()">ค้นหา</button>
+    </div>
+    <table><tbody id="aptOut"></tbody></table>
+    <p class="note">ชั้นน่านฟ้า: เปิดที่ปุ่มเลเยอร์มุมขวาบนของแผนที่ • สมัคร API key ฟรีที่ openaip.net → My Account → API Clients</p>
+  </div>
+
+  <!-- สนามบินใกล้สุด -->
+  <div class="tab" id="t-nrst">
+    <div class="row">
+      <button class="red" id="dtoCancel" onclick="cancelDto()" hidden>✕ ยกเลิก D→ กลับเข้าแผน</button>
+      <span class="note" id="nrstNote"></span>
+    </div>
+    <table>
+      <thead><tr><th>สนามบิน</th><th>BRG</th><th>NM</th><th>ETE</th><th></th></tr></thead>
+      <tbody id="nrstOut"></tbody>
+    </table>
+  </div>
+
+  <!-- Track log / Logbook -->
+  <div class="tab" id="t-log">
+    <div class="row">
+      <button class="green" id="recBtn" onclick="toggleRec()">⏺ เริ่มบิน</button>
+      <span id="recInfo" class="note"></span>
+    </div>
+    <div class="row">
+      <button onclick="exportTrackGpx()">⬇ Track GPX</button>
+      <button onclick="exportLogCsv()">⬇ Logbook CSV</button>
+      <button onclick="addManual()">➕ เพิ่มเอง</button>
+    </div>
+    <p class="note">⚠️ ห้ามล็อกจอหรือสลับแอประหว่างบิน GPS และ Track จะหยุด • ตั้ง การตั้งค่า → จอภาพ → ล็อกอัตโนมัติ → ไม่ใช้ และเสียบสายชาร์จ</p>
+    <table>
+      <thead><tr><th>วันที่</th><th>จาก</th><th>ถึง</th><th>เวลา</th><th>NM</th><th>เครื่อง</th><th></th></tr></thead>
+      <tbody id="logOut"></tbody>
+      <tfoot><tr><th colspan="3">รวมชั่วโมงบิน</th><th id="logTot">0:00</th><th colspan="3"></th></tr></tfoot>
+    </table>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ================= ยูทิลิตี้ =================
+const R_NM = 3440.065, toRad = d => d*Math.PI/180, toDeg = r => r*180/Math.PI;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const norm = d => ((d % 360) + 360) % 360;
+const pad3 = n => String(Math.round(norm(n)) % 360).padStart(3, '0');
+const p2 = n => String(n).padStart(2, '0');
+const fmtTime = h => { if(!isFinite(h) || h < 0) return '--'; const m = Math.round(h*60); return `${Math.floor(m/60)}:${p2(m%60)}`; };
+const fmtClock = t => { const d = new Date(t); return S.utc ? p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + 'Z' : p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+
+function distNM(a, b){
+  const dLat = toRad(b.lat-a.lat), dLon = toRad(b.lng-a.lng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R_NM*Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function bearing(a, b){
+  const y = Math.sin(toRad(b.lng-a.lng))*Math.cos(toRad(b.lat));
+  const x = Math.cos(toRad(a.lat))*Math.sin(toRad(b.lat)) -
+            Math.sin(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.cos(toRad(b.lng-a.lng));
+  return norm(toDeg(Math.atan2(y, x)));
+}
+// สามเหลี่ยมลม: head > 0 = ลมหัว, cross > 0 = ลมมาจากขวา
+function windTri(tc, tas, wd, ws){
+  if(!tas) return null;
+  const a = toRad(wd - tc), s = ws/tas*Math.sin(a);
+  if(Math.abs(s) > 1) return null;
+  const wca = toDeg(Math.asin(s));
+  return { wca, th:norm(tc+wca), gs: tas*Math.cos(toRad(wca)) - ws*Math.cos(a),
+           head: ws*Math.cos(a), cross: ws*Math.sin(a) };
+}
+// ระยะออกนอกเส้น (xtk > 0 = อยู่ขวาของเส้น) และระยะตามแนวเส้นจากจุดเริ่ม
+function xtrack(a, b, p){
+  const d13 = distNM(a, p)/R_NM, dt = toRad(bearing(a, p) - bearing(a, b));
+  const xt = Math.asin(Math.sin(d13)*Math.sin(dt));
+  const at = Math.acos(Math.max(-1, Math.min(1, Math.cos(d13)/Math.cos(xt))));
+  return { xtk: xt*R_NM, atk: (Math.cos(dt) >= 0 ? 1 : -1)*at*R_NM };
+}
+// ส่งออกไฟล์: บน iPhone ใช้เมนูแชร์ (บันทึกลงแอปไฟล์ / AirDrop / LINE)
+async function download(name, text, type){
+  try{
+    const file = new File([text], name, {type});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:name});
+      return;
+    }
+  }catch(e){ if(e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ================= ตั้งค่า =================
+const S = Object.assign({tas:100, wd:0, ws:0, vr:0, burn:30, fob:100, resv:45, key:'', utc:false,
+                         base:'sat', labels:true, oaip:false, cc:'TH'}, load('skynav_set', {}));
+const saveS = () => store('skynav_set', S);
+['tas','wd','ws','vr','burn','fob','resv'].forEach(k => {
+  $(k).value = S[k];
+  $(k).addEventListener('input', () => { S[k] = +$(k).value || 0; saveS(); render(); calcWind(); });
+});
+$('calcTc').addEventListener('input', calcWind);
+$('utc').checked = S.utc;
+$('utc').addEventListener('change', () => { S.utc = $('utc').checked; saveS(); updateNav(); });
+$('apiKey').value = S.key;
+$('cc').value = S.cc;
+
+// ================= แผนที่ =================
+const map = L.map('map', {zoomControl:true, maxZoom:18}).setView([13.69, 100.75], 9);
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const bases = {
+  sat:  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          {maxZoom:18, maxNativeZoom:17, zIndex:1, attribution:'ภาพดาวเทียม © Esri, Maxar, Earthstar Geographics'}),
+  topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+          {maxZoom:18, maxNativeZoom:17, zIndex:1, attribution:'© OpenStreetMap, OpenTopoMap'})
+};
+const labels = L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:18, maxNativeZoom:17, zIndex:5});
+const oaipUrl = () => `https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(S.key)}`;
+const oaipLayer = L.tileLayer(oaipUrl(), {maxZoom:18, maxNativeZoom:17, minZoom:4, zIndex:6, attribution:'© OpenAIP'});
+
+(bases[S.base] || bases.sat).addTo(map);
+if(S.labels) labels.addTo(map);
+if(S.oaip && S.key) oaipLayer.addTo(map);
+L.control.layers({'🛰 ดาวเทียม': bases.sat, '⛰ ภูมิประเทศ': bases.topo},
+                 {'ชื่อสถานที่': labels, 'น่านฟ้า/สนามบิน (OpenAIP)': oaipLayer}).addTo(map);
+map.on('baselayerchange', e => { S.base = e.layer === bases.topo ? 'topo' : 'sat'; saveS(); });
+map.on('overlayadd overlayremove', e => {
+  const on = e.type === 'overlayadd';
+  if(e.layer === labels) S.labels = on;
+  if(e.layer === oaipLayer){
+    if(on && !S.key){ setTimeout(() => { map.removeLayer(oaipLayer); alert('ใส่ OpenAIP API key ในแท็บ 🛫 สนาม ก่อน'); }, 0); return; }
+    S.oaip = on;
+  }
+  saveS();
+});
+const currentBase = () => map.hasLayer(bases.topo) ? bases.topo : bases.sat;
+
+const planeIcon = L.divIcon({className:'', html:'<div id="plane" style="font-size:26px;color:#facc15;text-shadow:0 0 3px #000;line-height:26px;text-align:center">▲</div>', iconSize:[26,26], iconAnchor:[13,13]});
+let me = null, myMarker = null, lastFix = 0, gpsDenied = false, wpMarkers = [], dtoMarker = null;
+let follow = true, editMode = false;
+const routeLine  = L.polyline([], {color:'#d946ef', weight:4}).addTo(map);
+const courseLine = L.polyline([], {color:'#22d3ee', weight:3}).addTo(map);
+const directLine = L.polyline([], {color:'#4ade80', weight:2, dashArray:'6 6'}).addTo(map);
+const trackLine  = L.polyline([], {color:'#f97316', weight:3}).addTo(map);
+
+function setFollow(on){
+  follow = on; $('btnFollow').classList.toggle('on', on);
+  if(on && me) map.setView([me.lat, me.lng], Math.max(map.getZoom(), 10));
+}
+map.on('dragstart', () => setFollow(false));
+function toggleEdit(){ editMode = !editMode; $('btnEdit').classList.toggle('on', editMode); }
+
+map.on('click', e => {
+  if(!editMode) return;   // กันแตะโดนแผนที่ระหว่างบินแล้วมีจุดงอกขึ้นมา
+  const name = prompt('ชื่อจุดแวะ:', 'WP' + (wps.length+1));
+  if(name === null) return;
+  wps.push({name: name || 'WP' + (wps.length+1), lat:e.latlng.lat, lng:e.latlng.lng});
+  save(); render();
+});
+
+// ================= แผนการบิน / การนำทาง =================
+let wps = load('skynav_plan', []);
+// active = จุดปลายทางในแผน, from = จุดเริ่ม Direct-To, dto = เป้าหมายนอกแผน (สนามบินใกล้สุด)
+const NAV = Object.assign({active:0, from:null, dto:null}, load('skynav_nav', {}));
+const saveNav = () => store('skynav_nav', NAV);
+const save = () => store('skynav_plan', wps);
+const target = () => NAV.dto || wps[NAV.active] || null;
+const origin = () => NAV.dto ? NAV.dto.from : (NAV.from || wps[NAV.active-1] || null);
+const here = () => me ? {lat:me.lat, lng:me.lng} : null;
+
+function leg(i){
+  const a = wps[i-1], b = wps[i], tc = bearing(a, b), nm = distNM(a, b);
+  const w = windTri(tc, S.tas, S.wd, S.ws);
+  const gs = w ? w.gs : S.tas, th = w ? w.th : tc, hr = gs > 0 ? nm/gs : Infinity;
+  return {tc, nm, gs, mh:norm(th - S.vr), hr, fuel: hr*S.burn};
+}
+function curGs(){
+  if(me && me.gs > 5 && Date.now() - lastFix < 6000) return me.gs;
+  const t = target(), o = origin() || me;
+  if(t && o){ const w = windTri(bearing(o, t), S.tas, S.wd, S.ws); if(w && w.gs > 0) return w.gs; }
+  return S.tas || 1;
+}
+const fuelNow = () => rec ? S.fob - S.burn*(Date.now() - rec.start)/3600e3 : null;
+
+function render(){
+  if(NAV.active >= wps.length){ NAV.active = Math.max(0, wps.length-1); NAV.from = null; saveNav(); }
+  wpMarkers.forEach(m => map.removeLayer(m));
+  wpMarkers = wps.map((w, i) => L.circleMarker([w.lat, w.lng], {
+    radius:8, color: (!NAV.dto && i === NAV.active) ? '#4ade80' : '#d946ef', fillOpacity:1
+  }).bindTooltip(esc(w.name), {permanent:true, direction:'top'}).addTo(map));
+  routeLine.setLatLngs(wps.map(w => [w.lat, w.lng]));
+  if(dtoMarker){ map.removeLayer(dtoMarker); dtoMarker = null; }
+  if(NAV.dto) dtoMarker = L.circleMarker([NAV.dto.lat, NAV.dto.lng], {radius:10, color:'#facc15', fillOpacity:1})
+    .bindTooltip('D→ ' + esc(NAV.dto.name), {permanent:true, direction:'top'}).addTo(map);
+
+  let nm = 0, hr = 0, fuel = 0, html = '';
+  wps.forEach((w, i) => {
+    let c = ['-','-','-','-','-','-'];
+    if(i > 0){
+      const l = leg(i); nm += l.nm; hr += l.hr; fuel += l.fuel;
+      c = [pad3(l.tc), pad3(l.mh), l.nm.toFixed(1), Math.round(l.gs), fmtTime(l.hr), l.fuel.toFixed(1)];
+    }
+    html += `<tr class="${!NAV.dto && i===NAV.active?'active':''}" onclick="goTo(${i})"><td>${i+1}</td><td>${esc(w.name)}</td><td>${c.join('</td><td>')}</td></tr>`;
+  });
+  $('legs').innerHTML = html;
+  $('totNm').textContent = nm.toFixed(1);
+  $('totT').textContent = fmtTime(hr);
+  $('totF').textContent = fuel.toFixed(1);
+
+  const reserve = S.resv/60*S.burn, left = S.fob - fuel - reserve;
+  $('fuelNote').innerHTML = wps.length > 1
+    ? `น้ำมันเดินทาง ${fuel.toFixed(1)} L + สำรอง ${reserve.toFixed(1)} L = ${(fuel+reserve).toFixed(1)} L • ` +
+      `<span class="${left<0?'warn':''}">เหลือ ${left.toFixed(1)} L ${left<0?'⚠️ น้ำมันไม่พอ!':''}</span> • ` +
+      `Endurance ${fmtTime(S.burn ? S.fob/S.burn : Infinity)}`
+    : '';
+  updateNav();
+}
+
+let REM = null;
+function updateNav(){
+  const t = target(), o = origin(), set = (id, v) => $(id).textContent = v;
+  set('nxt', t ? (NAV.dto ? 'D→' + t.name : t.name) : '--');
+  $('dtoCancel').hidden = !NAV.dto;
+  courseLine.setLatLngs(o && t ? [[o.lat, o.lng], [t.lat, t.lng]] : []);
+  set('dtk', o && t ? pad3(bearing(o, t)) : '--');
+  $('xtk').style.color = '';
+  if(!me || !t){
+    directLine.setLatLngs([]); ['dist','brg','ete','eta','xtk'].forEach(i => set(i, '--'));
+    REM = null; $('remNote').textContent = ''; return;
+  }
+  const d = distNM(me, t), gs = curGs();
+  set('dist', d.toFixed(1)); set('brg', pad3(bearing(me, t)));
+  set('ete', fmtTime(d/gs)); set('eta', fmtClock(Date.now() + d/gs*3600e3));
+  directLine.setLatLngs([[me.lat, me.lng], [t.lat, t.lng]]);
+
+  let passed = false;
+  if(o && distNM(o, t) > 0.05){
+    const x = xtrack(o, t, me), ax = Math.abs(x.xtk);
+    set('xtk', ax < 0.05 ? '0.0' : (x.xtk > 0 ? 'R' : 'L') + (ax < 10 ? ax.toFixed(1) : Math.round(ax)));
+    if(ax > 1) $('xtk').style.color = '#facc15';
+    passed = x.atk > distNM(o, t);
+  } else set('xtk', '--');
+
+  // เปลี่ยนจุดอัตโนมัติ: เข้าใกล้ < 0.5 NM หรือบินเลยจุดไปแล้ว (ผ่านแนวตั้งฉาก) ในระยะ 3 NM
+  if(!NAV.dto && NAV.active < wps.length-1 && (d < 0.5 || (passed && d < 3))){
+    NAV.active++; NAV.from = null; saveNav(); render(); return;
+  }
+
+  // ระยะ/เวลา/น้ำมัน ถึงปลายทางสุดท้าย
+  let nm = d;
+  if(!NAV.dto) for(let i = NAV.active+1; i < wps.length; i++) nm += distNM(wps[i-1], wps[i]);
+  const hr = nm/gs, dest = NAV.dto || wps[wps.length-1], f = fuelNow();
+  REM = {hr, atDest: f == null ? null : f - hr*S.burn};
+  $('remNote').textContent = `ถึง ${dest.name}: ${nm.toFixed(1)} NM • ${fmtTime(hr)} • ETA ${fmtClock(Date.now() + hr*3600e3)}` +
+    (REM.atDest == null ? '' : ` • น้ำมันเมื่อถึง ~${REM.atDest.toFixed(0)} L`);
+}
+
+function goTo(i){ NAV.active = i; NAV.dto = null; NAV.from = here(); saveNav(); render(); }
+function dtoTo(a){
+  NAV.dto = {name: a.i || a.n || a.name, lat:a.lat, lng:a.lng, from: here()};
+  saveNav(); render(); setFollow(true);
+}
+function cancelDto(){ NAV.dto = null; NAV.from = here(); saveNav(); render(); }
+function nextWp(){ if(NAV.dto) return; if(NAV.active < wps.length-1){ NAV.active++; NAV.from = null; saveNav(); render(); } }
+function undoWp(){ wps.pop(); save(); render(); }
+function clearPlan(){ if(confirm('ล้างแผนการบินทั้งหมด?')){ wps = []; NAV.active = 0; NAV.from = null; save(); saveNav(); render(); } }
+
+function exportPlanGpx(){
+  if(!wps.length) return alert('ยังไม่มีแผนการบิน');
+  const pts = wps.map(w => `<rtept lat="${w.lat}" lon="${w.lng}"><name>${esc(w.name)}</name></rtept>`).join('\n');
+  download('flightplan.gpx', `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="SkyNav" xmlns="http://www.topografix.com/GPX/1/1">
+<rte><name>SkyNav plan</name>
+${pts}
+</rte>
+</gpx>`, 'application/gpx+xml');
+}
+$('gpxIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    let pts = [...doc.getElementsByTagName('rtept')];
+    if(!pts.length) pts = [...doc.getElementsByTagName('wpt')];
+    const list = pts.filter(p => p.hasAttribute('lat') && p.hasAttribute('lon')).map((p, i) => ({
+      name: p.getElementsByTagName('name')[0]?.textContent.trim() || 'WP' + (i+1),
+      lat: +p.getAttribute('lat'), lng: +p.getAttribute('lon')
+    })).filter(w => isFinite(w.lat) && isFinite(w.lng));
+    if(!list.length) return alert('ไม่พบจุด (rtept/wpt) ในไฟล์');
+    if(wps.length && !confirm(`แทนที่แผนเดิมด้วย ${list.length} จุดจากไฟล์?`)) return;
+    wps = list; NAV.active = 0; NAV.from = null; NAV.dto = null; save(); saveNav(); render();
+    setFollow(false); map.fitBounds(L.latLngBounds(wps.map(w => [w.lat, w.lng])), {padding:[30,30]});
+  }catch(err){ alert('อ่านไฟล์ไม่ได้: ' + err.message); }
+});
+
+// ================= เครื่องคิดเลขลม =================
+function calcWind(){
+  const w = windTri(+$('calcTc').value || 0, S.tas, S.wd, S.ws);
+  const set = (id, v) => $(id).textContent = v;
+  if(!w){ ['cWca','cTh','cMh','cGs','cHw','cXw'].forEach(i => set(i,'--')); return; }
+  set('cWca', (w.wca >= 0 ? '+' : '') + w.wca.toFixed(0) + '°');
+  set('cTh', pad3(w.th)); set('cMh', pad3(w.th - S.vr)); set('cGs', Math.round(w.gs));
+  set('cHw', (w.head >= 0 ? 'หัว ' : 'ท้าย ') + Math.abs(w.head).toFixed(0));
+  set('cXw', (w.cross >= 0 ? 'ขวา ' : 'ซ้าย ') + Math.abs(w.cross).toFixed(0));
+}
+
+// ================= สภาพอากาศ (เก็บผลล่าสุดไว้ดูออฟไลน์) =================
+let WX = load('skynav_wx', null);
+function showWx(){
+  if(!WX) return;
+  $('wxOut').innerHTML = `<p class="note">ดึงเมื่อ ${esc(fmtClock(WX.ts))} • ${esc(WX.ids)}</p>` +
+    `<b>METAR</b><pre>${esc(WX.m.trim() || 'ไม่มีข้อมูล')}</pre><b>TAF</b><pre>${esc(WX.t.trim() || 'ไม่มีข้อมูล')}</pre>`;
+}
+async function getWx(){
+  const ids = $('wxId').value.toUpperCase().replace(/[^A-Z0-9 ,]/g,'').split(/[ ,]+/).filter(Boolean).join(',');
+  if(!ids) return;
+  $('wxOut').innerHTML = '<p class="note">กำลังโหลด...</p>';
+  try{
+    const [m, t] = await Promise.all([
+      fetch(`https://aviationweather.gov/api/data/metar?ids=${ids}&format=raw&hours=1`).then(r => r.text()),
+      fetch(`https://aviationweather.gov/api/data/taf?ids=${ids}&format=raw`).then(r => r.text())
+    ]);
+    WX = {ids, m, t, ts: Date.now()}; store('skynav_wx', WX); showWx();
+  }catch(e){
+    $('wxOut').innerHTML = `<p class="warn">โหลดไม่สำเร็จ (${esc(e.message)}) — ตรวจสอบอินเทอร์เน็ต</p>`;
+    setTimeout(showWx, 2500);
+  }
+}
+function useMetarWind(){
+  const m = (WX?.m || '').match(/\b(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT\b/);
+  if(!m) return alert('ยังไม่มี METAR หรืออ่านค่าลมไม่ได้');
+  if(m[1] === 'VRB') return alert('ลมแปรปรวน (VRB) ใส่ทิศเองในแท็บลม');
+  S.wd = +m[1]; S.ws = +m[2]; $('wd').value = S.wd; $('ws').value = S.ws;
+  saveS(); render(); calcWind();
+  alert(`ตั้งลม ${m[1]}° / ${+m[2]} kt แล้ว (เป็นลมผิวพื้น ไม่ใช่ลมที่ระดับบิน)`);
+}
+
+// ================= สนามบิน (OpenAIP) =================
+const HELI = new Set([4, 7]);   // heliport ทหาร/พลเรือน
+let APTS = load('skynav_apts', null), aptRes = [], nrst = [];
+function saveKey(){ S.key = $('apiKey').value.trim(); saveS(); oaipLayer.setUrl(oaipUrl()); alert('บันทึก API key แล้ว'); }
+
+function slimApt(a){
+  const [lng, lat] = a.geometry.coordinates, ev = a.elevation, rws = a.runways || [], fqs = a.frequencies || [];
+  let len = 0;
+  rws.forEach(r => { const l = r.dimension?.length; if(l?.value){ const m = l.unit === 1 ? l.value*0.3048 : l.value; if(m > len) len = m; } });
+  const fq = fqs.find(f => f.primary) || fqs[0];
+  return {
+    n: a.name || '', i: a.icaoCode || '', t: a.type, lat, lng,
+    e: ev?.value != null ? Math.round(ev.unit === 1 ? ev.value : ev.value*3.28084) : null,
+    rw: [...new Set(rws.map(r => r.designator).filter(Boolean))].slice(0, 4).join(' '),
+    len: Math.round(len), fq: fq ? `${fq.name || ''} ${fq.value || ''}`.trim() : ''
+  };
+}
+const aptInfo = a => [a.rw && 'RWY ' + a.rw, a.len && a.len + ' m', a.e != null && a.e + ' ft', a.fq].filter(Boolean).join(' • ');
+function aptNoteUpd(){
+  $('aptNote').textContent = APTS?.items?.length
+    ? `มีข้อมูลในเครื่อง ${APTS.items.length} แห่ง (${APTS.cc}) โหลดเมื่อ ${new Date(APTS.ts).toLocaleDateString('th-TH')} — ใช้ค้นหาและหาสนามใกล้สุดได้แม้ไม่มีเน็ต`
+    : 'ยังไม่มีข้อมูลสนามบินในเครื่อง → โหลดก่อนขึ้นบินเพื่อใช้ปุ่ม 🆘 ใกล้สุด ตอนออฟไลน์';
+}
+async function dlApts(){
+  if(!S.key) return alert('ใส่ OpenAIP API key ก่อน');
+  const cc = $('cc').value.trim().toUpperCase() || 'TH'; S.cc = cc; saveS();
+  $('aptNote').textContent = 'กำลังโหลด...';
+  try{
+    const items = []; let page = 1, pages = 1;
+    do{
+      const r = await fetch(`https://api.core.openaip.net/api/airports?country=${encodeURIComponent(cc)}&limit=500&page=${page}`,
+        {headers:{'x-openaip-api-key': S.key}});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(), got = j.items || [];
+      if(got.some(a => a.country && a.country !== cc)) throw new Error('API ไม่ได้กรองตามประเทศ');
+      items.push(...got); pages = j.totalPages || 1; page++;
+    }while(page <= pages && page <= 20);
+    const list = items.filter(a => a.geometry?.coordinates?.length >= 2).map(slimApt);
+    if(!list.length) throw new Error('ไม่พบสนามบินของ ' + cc);
+    APTS = {cc, ts: Date.now(), items: list}; store('skynav_apts', APTS);
+    aptNoteUpd(); renderNearest();
+  }catch(e){ $('aptNote').textContent = 'โหลดไม่สำเร็จ: ' + e.message; }
+}
+async function searchApt(){
+  const q = $('aptQ').value.trim(), ql = q.toLowerCase(); if(!q) return;
+  const local = (APTS?.items || []).filter(a => a.i.toLowerCase().includes(ql) || a.n.toLowerCase().includes(ql)).slice(0, 30);
+  if(local.length){ aptRes = local; return showAptRes(); }
+  if(!S.key) return alert('ไม่พบในข้อมูลในเครื่อง และยังไม่มี OpenAIP API key');
+  $('aptOut').innerHTML = '<tr><td>กำลังค้นหา...</td></tr>';
+  try{
+    const r = await fetch(`https://api.core.openaip.net/api/airports?search=${encodeURIComponent(q)}&limit=20`,
+      {headers:{'x-openaip-api-key': S.key}});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    aptRes = ((await r.json()).items || []).filter(a => a.geometry?.coordinates?.length >= 2).map(slimApt);
+    showAptRes();
+  }catch(e){ $('aptOut').innerHTML = `<tr><td class="warn">ผิดพลาด: ${esc(e.message)}</td></tr>`; }
+}
+function showAptRes(){
+  $('aptOut').innerHTML = aptRes.map((a, i) => `<tr>
+    <td>${esc(a.i || '-')}</td><td class="l">${HELI.has(a.t) ? '🚁 ' : ''}${esc(a.n)}<small>${esc(aptInfo(a))}</small></td>
+    <td style="white-space:nowrap"><button class="sm" onclick="aptGo(${i})">ดู</button>
+        <button class="sm green" onclick="aptAdd(${i})">+แผน</button>
+        <button class="sm" onclick="dtoTo(aptRes[${i}])">D→</button>
+        <button class="sm" onclick="aptWx(${i})">อากาศ</button></td></tr>`).join('') || '<tr><td>ไม่พบ</td></tr>';
+}
+function aptGo(i){ setFollow(false); map.setView([aptRes[i].lat, aptRes[i].lng], 13); }
+function aptAdd(i){ const a = aptRes[i]; wps.push({name: a.i || a.n, lat:a.lat, lng:a.lng}); save(); render(); showTab('plan'); }
+function aptWx(i){ if(!aptRes[i].i) return alert('สนามบินนี้ไม่มีรหัส ICAO'); $('wxId').value = aptRes[i].i; showTab('wx'); getWx(); }
+
+// ---- สนามบินใกล้สุด (ทำงานออฟไลน์จากข้อมูลที่โหลดไว้) ----
+let lastNrst = 0;
+function renderNearest(){
+  lastNrst = Date.now();
+  if(!APTS?.items?.length){
+    $('nrstOut').innerHTML = ''; $('nrstNote').textContent = 'ยังไม่มีข้อมูลสนามบิน → แท็บ 🛫 สนาม → โหลดสนามบินทั้งประเทศ'; return;
+  }
+  const c = map.getCenter(), pos = me || {lat:c.lat, lng:c.lng}, gs = curGs();
+  $('nrstNote').textContent = me ? '' : 'ยังไม่มี GPS — วัดจากกลางจอ';
+  nrst = APTS.items.filter(a => a.t !== 8)        // ตัดสนามที่ปิดแล้ว
+    .map(a => ({a, d: distNM(pos, a), b: bearing(pos, a)})).sort((x, y) => x.d - y.d).slice(0, 15);
+  $('nrstOut').innerHTML = nrst.map((x, i) => `<tr>
+    <td class="l">${HELI.has(x.a.t) ? '🚁 ' : ''}<b>${esc(x.a.i)}</b> ${esc(x.a.n)}<small>${esc(aptInfo(x.a))}</small></td>
+    <td>${pad3(x.b)}</td><td>${x.d.toFixed(1)}</td><td>${fmtTime(x.d/gs)}</td>
+    <td><button class="green" onclick="dtoTo(nrst[${i}].a)">D→</button></td></tr>`).join('');
+}
+
+// ================= แผนที่ออฟไลน์ =================
+let dlBusy = false;
+const lon2x = (lng, z) => Math.floor((lng + 180)/360*2**z);
+const lat2y = (lat, z) => { const r = toRad(lat); return Math.floor((1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*2**z); };
+function addBox(set, s, w, n, e, z){
+  for(let x = lon2x(w, z); x <= lon2x(e, z); x++)
+    for(let y = lat2y(n, z); y <= lat2y(s, z); y++) set.add(z + '/' + x + '/' + y);
+}
+function tileUrl(layer, z, x, y){
+  const subs = layer.options.subdomains;
+  return L.Util.template(layer._url, {s: subs[Math.abs(x + y) % subs.length], x, y, z, r:''});
+}
+function dlRoute(){
+  if(!wps.length) return alert('ยังไม่มีแผนการบิน');
+  const zMax = +$('offZ').value, buf = Math.max(1, +$('offW').value || 5), set = new Set(), pts = [];
+  if(wps.length === 1) pts.push(wps[0]);
+  for(let i = 1; i < wps.length; i++){
+    const a = wps[i-1], b = wps[i], n = Math.max(1, Math.ceil(distNM(a, b)));
+    for(let k = 0; k <= n; k++) pts.push({lat: a.lat + (b.lat - a.lat)*k/n, lng: a.lng + (b.lng - a.lng)*k/n});
+  }
+  pts.forEach(p => {
+    const dLat = buf/60, dLng = buf/(60*Math.cos(toRad(p.lat)));
+    for(let z = 7; z <= zMax; z++) addBox(set, p.lat - dLat, p.lng - dLng, p.lat + dLat, p.lng + dLng, z);
+  });
+  prefetch(set, `ตามเส้นทาง ±${buf} NM ซูม 7–${zMax}`);
+}
+function dlView(){
+  const b = map.getBounds(), zMax = +$('offZ').value, set = new Set();
+  for(let z = Math.min(7, map.getZoom()); z <= zMax; z++) addBox(set, b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), z);
+  prefetch(set, `พื้นที่บนจอ ซูมถึง ${zMax}`);
+}
+async function prefetch(set, label){
+  if(dlBusy) return;
+  if(!navigator.serviceWorker?.controller)
+    return alert('ยังเก็บแผนที่ออฟไลน์ไม่ได้\nต้องเปิดแอปจากเว็บ https ที่มีไฟล์ sw.js อยู่โฟลเดอร์เดียวกัน\n(ถ้าเพิ่งเปิดครั้งแรก ให้ปิดแล้วเปิดแอปใหม่ 1 ครั้ง)');
+  const layers = [currentBase(), map.hasLayer(labels) && labels, map.hasLayer(oaipLayer) && oaipLayer].filter(Boolean);
+  const urls = [];
+  layers.forEach(l => set.forEach(k => {
+    const [z, x, y] = k.split('/').map(Number);
+    if(z <= l.options.maxNativeZoom) urls.push(tileUrl(l, z, x, y));
+  }));
+  if(urls.length > 20000) return alert(`มากเกินไป (${urls.length.toLocaleString()} ไฟล์) ลดระดับซูมหรือความกว้างลง`);
+  if(!confirm(`ดาวน์โหลดแผนที่${label}\n${urls.length.toLocaleString()} ไฟล์ (~${Math.max(1, Math.round(urls.length*0.025))} MB)\nควรต่อ Wi-Fi และอย่าปิดจอจนเสร็จ`)) return;
+  try{ await navigator.storage?.persist?.(); }catch{}
+  dlBusy = true; $('dlStop').hidden = false;
+  let i = 0, done = 0, fail = 0;
+  const worker = async () => {
+    while(dlBusy && i < urls.length){
+      const u = urls[i++];
+      try{ const r = await fetch(u, {mode:'no-cors'}); if(r.status >= 400) fail++; }catch{ fail++; }
+      if(++done % 25 === 0) $('offNote').textContent = `กำลังดาวน์โหลด ${done}/${urls.length}${fail ? ` • ผิดพลาด ${fail}` : ''}`;
+    }
+  };
+  await Promise.all(Array.from({length:6}, worker));
+  const stopped = !dlBusy; dlBusy = false; $('dlStop').hidden = true;
+  $('offNote').textContent = `${stopped ? 'หยุดแล้ว' : 'เสร็จ'} ${done - fail}/${urls.length} ไฟล์` +
+    (fail ? ` • ล้มเหลว ${fail} (กดดาวน์โหลดซ้ำได้ ไฟล์ที่มีแล้วจะไม่โหลดใหม่)` : ' ✅ พร้อมใช้ออฟไลน์');
+  showStorage();
+}
+async function showStorage(){
+  try{ const e = await navigator.storage.estimate(); $('offStore').textContent = `พื้นที่ที่แอปใช้ในเครื่อง ~${Math.round(e.usage/1e6)} MB`; }catch{}
+}
+async function clearTiles(){
+  if(!confirm('ลบแผนที่ออฟไลน์ทั้งหมด?')) return;
+  try{ await caches.delete('skynav-tiles'); }catch{}
+  $('offNote').textContent = 'ลบแล้ว'; showStorage();
+}
+
+// ================= Track log & Logbook =================
+let rec = load('skynav_rec', null);
+let logbook = load('skynav_log', []);
+let lastTrack = load('skynav_lasttrack', []);
+let wake = null;
+trackLine.setLatLngs((rec ? rec.pts : lastTrack).map(p => [p.lat, p.lng]));
+
+async function requestWake(){ try{ wake = await navigator.wakeLock?.request('screen'); }catch{} }
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible'){ if(rec) requestWake(); }
+  else if(rec) store('skynav_rec', rec);
+});
+window.addEventListener('pagehide', () => { if(rec) store('skynav_rec', rec); });
+
+function nearestName(){
+  if(!me) return '-';
+  let best = null, bd = 3;
+  wps.forEach(w => { const d = distNM(me, w); if(d < bd){ bd = d; best = w.name; } });
+  (APTS?.items || []).forEach(a => { const d = distNM(me, a); if(d < bd){ bd = d; best = a.i || a.n; } });
+  return best || `${me.lat.toFixed(3)},${me.lng.toFixed(3)}`;
+}
+const trackNM = pts => pts.reduce((s, p, i) => i ? s + distNM(pts[i-1], p) : 0, 0);
+
+function toggleRec(){
+  if(!rec){
+    if(!me && !confirm('ยังไม่ได้รับตำแหน่ง GPS เริ่มบันทึกเลยไหม?')) return;
+    rec = {start: Date.now(), from: nearestName(), pts: []};
+    trackLine.setLatLngs([]); store('skynav_rec', rec); requestWake();
+  }else{
+    if(!confirm('หยุดบันทึกและบันทึกลง Logbook?')) return;
+    const ac = prompt('ทะเบียนเครื่องบิน:', localStorage.getItem('skynav_ac') || '') || '';
+    localStorage.setItem('skynav_ac', ac);
+    logbook.unshift({
+      date: new Date(rec.start).toLocaleDateString('en-CA'), from: rec.from, to: nearestName(),
+      min: Math.round((Date.now() - rec.start)/60000), nm: +trackNM(rec.pts).toFixed(1), ac
+    });
+    store('skynav_log', logbook);
+    lastTrack = rec.pts; store('skynav_lasttrack', lastTrack);
+    rec = null; localStorage.removeItem('skynav_rec');
+    wake?.release?.(); wake = null;
+  }
+  renderLog(); updateNav();
+}
+
+function updRecInfo(){
+  if(!rec){ $('recInfo').textContent = ''; return; }
+  const f = fuelNow();
+  $('recInfo').innerHTML = `<span class="rec">● REC</span> ${fmtTime((Date.now()-rec.start)/3600e3)} • ${trackNM(rec.pts).toFixed(1)} NM • ` +
+    `น้ำมันเหลือ ~${f.toFixed(0)} L (${fmtTime(S.burn ? f/S.burn : Infinity)})`;
+}
+
+function renderLog(){
+  $('recBtn').textContent = rec ? '⏹ หยุดบิน' : '⏺ เริ่มบิน';
+  $('recBtn').className = rec ? 'red' : 'green';
+  $('logOut').innerHTML = logbook.map((l, i) => `<tr>
+    <td>${esc(l.date)}</td><td>${esc(l.from)}</td><td>${esc(l.to)}</td>
+    <td>${fmtTime(l.min/60)}</td><td>${l.nm || '-'}</td><td>${esc(l.ac)}</td>
+    <td><button class="sm red" onclick="delLog(${i})">✕</button></td></tr>`).join('');
+  $('logTot').textContent = fmtTime(logbook.reduce((s, l) => s + l.min, 0)/60);
+  updRecInfo();
+}
+function delLog(i){ if(confirm('ลบรายการนี้?')){ logbook.splice(i, 1); store('skynav_log', logbook); renderLog(); } }
+function addManual(){
+  const date = prompt('วันที่ (YYYY-MM-DD):', new Date().toLocaleDateString('en-CA')); if(!date) return;
+  const from = prompt('จาก:', '') || '', to = prompt('ถึง:', '') || '';
+  const min = +prompt('เวลาบิน (นาที):', '60') || 0, ac = prompt('ทะเบียนเครื่อง:', localStorage.getItem('skynav_ac') || '') || '';
+  logbook.unshift({date, from, to, min, nm:0, ac});
+  logbook.sort((a, b) => b.date.localeCompare(a.date));
+  store('skynav_log', logbook); renderLog();
+}
+
+function exportTrackGpx(){
+  const pts = rec ? rec.pts : lastTrack;
+  if(!pts.length) return alert('ยังไม่มี track');
+  const seg = pts.map(p => `<trkpt lat="${p.lat}" lon="${p.lng}">${p.alt != null ? `<ele>${p.alt.toFixed(1)}</ele>` : ''}<time>${new Date(p.t).toISOString()}</time></trkpt>`).join('\n');
+  download(`track-${new Date(pts[0].t).toLocaleDateString('en-CA')}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="SkyNav" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>SkyNav track</name><trkseg>
+${seg}
+</trkseg></trk>
+</gpx>`, 'application/gpx+xml');
+}
+function exportLogCsv(){
+  if(!logbook.length) return alert('Logbook ว่าง');
+  const rows = [['Date','From','To','Minutes','NM','Aircraft'], ...logbook.map(l => [l.date, l.from, l.to, l.min, l.nm, l.ac])];
+  download('logbook.csv', '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'), 'text/csv');
+}
+
+// ================= GPS =================
+if('geolocation' in navigator){
+  navigator.geolocation.watchPosition(p => {
+    const c = p.coords, first = !me;
+    lastFix = Date.now(); gpsDenied = false;
+    me = {lat:c.latitude, lng:c.longitude, acc:c.accuracy, gs: c.speed != null && c.speed >= 0 ? c.speed*1.94384 : 0};
+    $('gs').textContent  = c.speed != null && c.speed >= 0 ? Math.round(me.gs) : '--';
+    $('alt').textContent = c.altitude != null ? Math.round(c.altitude*3.28084) : '--';
+    const hdgOk = c.heading != null && !isNaN(c.heading) && c.heading >= 0;
+    $('trk').textContent = hdgOk ? pad3(c.heading) : '--';
+    if(!myMarker) myMarker = L.marker([me.lat, me.lng], {icon:planeIcon, interactive:false, zIndexOffset:1000}).addTo(map);
+    else myMarker.setLatLng([me.lat, me.lng]);
+    const pl = $('plane'); if(pl && hdgOk) pl.style.transform = `rotate(${c.heading}deg)`;
+    if(follow){ if(first) map.setView([me.lat, me.lng], Math.max(map.getZoom(), 11)); else map.panTo([me.lat, me.lng], {animate:false}); }
+
+    if(rec){
+      const l = rec.pts[rec.pts.length-1];
+      if(!l || distNM(l, me) > 0.08 || Date.now() - l.t > 10000){
+        rec.pts.push({lat:me.lat, lng:me.lng, alt:c.altitude, t:Date.now()});
+        trackLine.addLatLng([me.lat, me.lng]);
+        if(rec.pts.length % 10 === 0) store('skynav_rec', rec);
+      }
+    }
+    updateNav();
+    if($('t-nrst').classList.contains('on') && Date.now() - lastNrst > 3000) renderNearest();
+  }, err => {
+    if(err.code === 1){
+      gpsDenied = true;
+      alert('ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง\nไปที่ การตั้งค่า → ความเป็นส่วนตัวและความปลอดภัย → บริการหาตำแหน่ง → เว็บไซต์ Safari → ขณะใช้งานแอป');
+    }
+  }, {enableHighAccuracy:true, maximumAge:1000, timeout:30000});
+}
+
+// ================= แถบเตือน (ทุก 2 วินาที) =================
+// เปิดจากไฟล์ตรง ๆ หรือหน้าพรีวิวในแอปอื่น: iPhone จะไม่ให้ใช้ GPS
+const badHost = !(location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname)) || window.top !== window.self;
+function tick(){
+  const msgs = [], age = lastFix ? (Date.now() - lastFix)/1000 : null, stale = age == null || age > 6;
+  document.querySelectorAll('#hud .gps').forEach(b => b.classList.toggle('stale', stale));
+  if(badHost) msgs.push(['', '⚠️ ต้องเปิดใน Safari จากลิงก์ https GPS และแผนที่ถึงจะทำงาน']);
+  else if(gpsDenied) msgs.push(['', '⚠️ ไม่ได้รับอนุญาตใช้ GPS → การตั้งค่า → ความเป็นส่วนตัวฯ → บริการหาตำแหน่ง → เว็บไซต์ Safari']);
+  else if(age == null) msgs.push(['y', 'รอสัญญาณ GPS...']);
+  else if(age > 6) msgs.push(['', `⚠️ GPS ขาดหาย ${Math.round(age)} วินาที`]);
+  else if(me.acc > 100) msgs.push(['y', `GPS คลาดเคลื่อน ±${Math.round(me.acc)} ม.`]);
+  const f = fuelNow();
+  if(f != null){
+    const reserve = S.resv/60*S.burn;
+    if(f <= reserve) msgs.push(['', `⛽ น้ำมันถึงระดับสำรอง (~${Math.max(0, f).toFixed(0)} L)`]);
+    else if(REM?.atDest != null && REM.atDest < reserve) msgs.push(['', '⛽ น้ำมันไม่พอถึงปลายทาง + สำรอง']);
+  }
+  $('banner').innerHTML = msgs.map(([c, m]) => `<div class="${c}">${esc(m)}</div>`).join('');
+  updRecInfo();
+}
+setInterval(tick, 2000);
+
+// ================= ออฟไลน์: service worker =================
+if('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:'){
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // เก็บตัวแอป + Leaflet ไว้เปิดได้ตอนไม่มีเน็ต
+  caches.open('skynav-shell').then(c => c.addAll([
+    location.href.split('#')[0],
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+    'https://unpkg.com/leaflet@1.9.4/dist/images/layers.png',
+    'https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png'
+  ])).catch(() => {});
+}
+
+// ================= แท็บ & เริ่มต้น =================
+function showTab(t){
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
+  if(t === 'nrst') renderNearest();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+window.addEventListener('resize', () => setTimeout(() => map.invalidateSize(), 300));
+window.addEventListener('orientationchange', () => setTimeout(() => map.invalidateSize(), 500));
+
+if(!localStorage.getItem('skynav_agree2')){
+  alert('⚠️ ข้อควรทราบ\nแอปนี้เป็นเครื่องช่วยเสริมการนำทาง ไม่ได้รับการรับรองให้ใช้นำทางหลัก\nต้องใช้แผนที่การบิน เครื่องวัดของอากาศยาน และการนำทางตามหลักเป็นหลักเสมอ\nข้อมูลแผนที่และสนามบินอาจไม่ครบหรือไม่เป็นปัจจุบัน');
+  localStorage.setItem('skynav_agree2', '1');
+}
+if(rec) requestWake();
+render(); calcWind(); renderLog(); showWx(); aptNoteUpd(); showStorage(); tick();
+</script>
+</body>
+</html>
