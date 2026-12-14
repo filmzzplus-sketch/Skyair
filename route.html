@@ -31,7 +31,7 @@ header.top h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1;font-weigh
 header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
 </style>
 <header class="top">
-  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v10 • PDF</small></h1>
+  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v11 • ลากจุดเช็คได้</small></h1>
   <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track เทียบทิศเหนือแม่เหล็ก</p>
 </header>
 
@@ -67,7 +67,7 @@ body.locked #qRes [data-add]{display:none}
 #chkBtn.on{background:#1e3a8a}
 .leaflet-tooltip.lbl.chk{color:#1e3a8a;font-size:14px;line-height:1.25}
 .refpin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#1e3a8a;color:#fff;font-size:18px;border:2px solid #fff;box-shadow:0 1px 4px #0007}
-.chkpin{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#fff;color:#1e3a8a;border:2px solid #1e3a8a;font:700 11px 'IBM Plex Sans Thai',sans-serif}
+.chkpin{display:grid;place-items:center;width:28px;height:28px;margin:1px;border-radius:6px;cursor:grab;background:#fff;color:#1e3a8a;border:2px solid #1e3a8a;font:700 11px 'IBM Plex Sans Thai',sans-serif}
 #cgmList li{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,9em) auto;gap:6px;align-items:center;padding:4px 0}
 #cgmList li.empty{display:block;font-size:14px}
 #cgmList select{min-height:40px;font-size:14px;padding:6px}
@@ -137,8 +137,9 @@ body.locked #qRes [data-add]{display:none}
     <div class="row" style="margin-top:6px">
       <label class="mute" style="font-size:13px;display:flex;align-items:center;gap:6px">จุดเช็คตามเส้นทาง<input id="chkN" type="number" inputmode="numeric" min="2" max="12" style="width:72px"> จุด</label>
       <button id="chkBtn">⌖ เช็คกับ ตาคลี</button>
+      <button id="chkEven" class="ghost">↺ ระยะเท่ากัน</button>
     </div>
-    <p class="mute" style="font-size:13px;margin:6px 0 0">สมมติเครื่องอยู่ที่จุดเช็คแต่ละจุดตามเส้นทาง แล้วบอกมุมและระยะจากเครื่องไปสนามบิน • สถานที่ที่ไม่มีรหัส ค้นหาแล้วกด ⌖ ได้</p>
+    <p class="mute" style="font-size:13px;margin:6px 0 0">สมมติเครื่องอยู่ที่จุดเช็คแต่ละจุดตามเส้นทาง แล้วบอกมุมและระยะจากเครื่องไปสนามบิน • ลากจุด C บนแผนที่เพื่อเลื่อน (เลื่อนไปตามเส้นทาง) หรือพิมพ์ระยะจากต้นทางในตาราง • สถานที่ที่ไม่มีรหัส ค้นหาแล้วกด ⌖ ได้</p>
 
     <h2>ตั้งค่า</h2>
     <div class="grid3">
@@ -229,7 +230,7 @@ tr.terr{background:color-mix(in srgb,var(--amb) 12%,transparent)}
 
 <section id="chkOut" hidden style="padding:0 16px 48px;max-width:1240px;margin:0 auto">
   <h2 style="font-size:22px;margin:0 0 6px">เช็คตำแหน่งกับสนามบิน</h2>
-  <p class="cap">สมมติเครื่องอยู่ที่จุดเช็ค (แบ่งระยะเท่าๆ กันตลอดเส้นทาง) • มุม = มุมแม่เหล็กจากเครื่องไปสนามบิน • ระยะ = จากเครื่องไปสนามบิน</p>
+  <p class="cap">สมมติเครื่องอยู่ที่จุดเช็ค (ลากจุด C บนแผนที่ หรือพิมพ์ระยะในตารางเพื่อเลื่อน) • มุม = มุมแม่เหล็กจากเครื่องไปสนามบิน • ระยะ = จากเครื่องไปสนามบิน</p>
   <div id="chkTables"></div>
 </section>
 
@@ -709,11 +710,30 @@ const rTag = r => r.code || r.name.split(' ')[0];
 function chkPts(n){
   const legs = mkLegs(); if(!legs.length) return [];
   const total = legs.reduce((s, lg) => s + lg.len, 0);
-  return Array.from({length: n}, (_, k) => {
-    const d = total*k/(n - 1), lg = legs.find(l => d <= l.cum + l.len + 1e-6) || legs[legs.length - 1];
+  const ds = Array.isArray(S.chkD) && S.chkD.length === n
+    ? S.chkD.map(d => Math.min(total, Math.max(0, +d || 0)))
+    : Array.from({length: n}, (_, k) => total*k/(n - 1));
+  return ds.map((d, k) => {
+    const lg = legs.find(l => d <= l.cum + l.len + 1e-6) || legs[legs.length - 1];
     const fcp = Math.min(lg.len, Math.max(0, d - lg.cum)), p = lg.pt(fcp/lg.sc, 0);
-    return {k, d, fcp, lat: p.lat, lng: p.lng, leg: lg.i, tag: k === 0 ? 'ต้นทาง' : k === n - 1 ? 'ปลายทาง' : ''};
+    return {k, d, fcp, lat: p.lat, lng: p.lng, leg: lg.i, tag: d < 0.05 ? 'ต้นทาง' : d > total - 0.05 ? 'ปลายทาง' : ''};
   });
+}
+// จุดบนเส้นทางที่ใกล้ตำแหน่งที่ลากที่สุด → ระยะจากต้นทาง
+function snapRoute(ll){
+  let best = null;
+  mkLegs().forEach(lg => {
+    const {at} = lg.proj({lat: ll.lat, lng: ll.lng}), ac = Math.max(0, Math.min(lg.fl, at)), q = lg.pt(ac, 0), dd = dist(q, {lat: ll.lat, lng: ll.lng});
+    if(!best || dd < best.dd) best = {dd, lat: q.lat, lng: q.lng, d: lg.cum + ac*lg.sc};
+  });
+  return best;
+}
+function setChkD(k, d){
+  const cps = chkPts(chkNum());
+  S.chkD = cps.map(c => +c.d.toFixed(2));
+  S.chkD[k] = +Math.max(0, d).toFixed(2);
+  S.chkD.sort((a, b) => a - b);
+  saveS(); renderChk();
 }
 // มุมแม่เหล็กจากเครื่อง (จุดเช็ค) ไปสนามบิน ใช้ Var ที่ตำแหน่งเครื่อง
 const chkCalc = (r, c) => ({to: norm(brg(c, r) - VAR(c.lat, c.lng)), dist: dist(c, r)});
@@ -759,8 +779,17 @@ function renderChk(){
   });
   cps.forEach(c => {
     const txt = refs.map(r => { const v = chkCalc(r, c); return `${esc(rTag(r))} ${pad3(v.to)}°/${Math.round(v.dist)} NM`; }).join('<br>');
-    chkLayer.addLayer(L.marker([c.lat, c.lng], {interactive:false, icon: L.divIcon({className:'', html:`<span class="chkpin">C${c.k + 1}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
-      .bindTooltip(txt, {permanent:true, direction:'left', offset:[-12, 0], className:'lbl chk'}));
+    const mk = L.marker([c.lat, c.lng], {draggable: true, autoPan: true, zIndexOffset: 500,
+      icon: L.divIcon({className:'', html:`<span class="chkpin">C${c.k + 1}</span>`, iconSize:[30,30], iconAnchor:[15,15]})})
+      .bindTooltip(txt, {permanent:true, direction:'left', offset:[-16, 0], className:'lbl chk'});
+    // ลากได้ แต่ติดอยู่บนเส้นทางเสมอ และตัวเลขเปลี่ยนตามทันที
+    mk.on('drag', () => {
+      const s = snapRoute(mk.getLatLng()); if(!s) return;
+      mk.setLatLng([s.lat, s.lng]);
+      mk.setTooltipContent(`${f1(s.d)} NM<br>` + refs.map(r => { const v = chkCalc(r, s); return `${esc(rTag(r))} ${pad3(v.to)}°/${Math.round(v.dist)} NM`; }).join('<br>'));
+    });
+    mk.on('dragend', () => { const s = snapRoute(mk.getLatLng()); if(s) setChkD(c.k, s.d); });
+    chkLayer.addLayer(mk);
   });
   $('chkTables').innerHTML = refs.map(r => `<article class="leg"><header style="border-left-color:#1e3a8a">
       <h3>เช็คกับ ${esc(rTag(r))}${r.code ? ' ' + esc(r.name) : ''}</h3><p class="meta">${n} จุดเช็คตลอดเส้นทาง • มุมเป็นมุมแม่เหล็กจากเครื่องไป ${esc(rTag(r))}</p></header>
@@ -768,7 +797,7 @@ function renderChk(){
     ${cps.map(c => { const v = chkCalc(r, c); return `<tr data-c="${c.k}">
       <td data-l="จุดเช็ค"><b>C${c.k + 1}</b>${c.tag ? `<small>${c.tag}</small>` : `<small>ขา ${esc(pts[c.leg]?.name)} → ${esc(pts[c.leg + 1]?.name)}</small>`}</td>
       <td data-l="จาก ${esc(pts[c.leg]?.name)}"><b>${f1(c.fcp)} NM</b><small>จาก ${esc(pts[c.leg]?.name)}${tas ? ' • ' + fmtMin(c.fcp/tas*60) : ''}</small></td>
-      <td data-l="จากต้นทาง"><b>${f1(c.d)} NM</b>${tas ? `<small>${fmtMin(c.d/tas*60)} ชม.:นาที</small>` : ''}</td>
+      <td data-l="จากต้นทาง"><span style="display:inline-flex;align-items:center;gap:6px"><input class="chkd" data-k="${c.k}" type="number" inputmode="decimal" step="0.1" min="0" value="${c.d.toFixed(1)}" style="width:92px;min-height:38px;padding:4px 8px;font-weight:700" aria-label="ระยะจากต้นทางของ C${c.k + 1}"> NM</span>${tas ? `<small>${fmtMin(c.d/tas*60)} ชม.:นาที</small>` : ''}</td>
       <td data-l="มุมไป ${esc(rTag(r))}"><b>${pad3(v.to)}°</b></td>
       <td data-l="ระยะไป ${esc(rTag(r))}"><b>${f1(v.dist)} NM</b></td></tr>`; }).join('')}
     </tbody></table></div></article>`).join('');
@@ -782,12 +811,18 @@ $('chkBtn').addEventListener('click', () => {
   S.chk = !S.chk; saveS(); renderChk();
   if(S.chk){ const g = L.featureGroup(chkLayer.getLayers().filter(l => l.getLatLng)); routeLine.getLatLngs().length && map.fitBounds(g.getBounds().extend(routeLine.getBounds()), {padding:[40,40]}); }
 });
-$('chkN').addEventListener('change', () => { S.chkN = Math.min(12, Math.max(2, Math.round(+$('chkN').value) || 5)); saveS(); renderChk(); });
+$('chkN').addEventListener('change', () => { S.chkN = Math.min(12, Math.max(2, Math.round(+$('chkN').value) || 5)); S.chkD = null; saveS(); renderChk(); });
+$('chkEven').addEventListener('click', () => { S.chkD = null; saveS(); renderChk(); status('จัดจุดเช็คให้ห่างเท่าๆ กันแล้ว'); });
 $('refList').addEventListener('click', e => {
   const b = e.target.closest('button[data-rrm]'); if(!b) return;
   refs.splice(+b.dataset.rrm, 1); saveRefs(); if(!refs.length) S.chk = false; renderChk();
 });
+$('chkTables').addEventListener('change', e => {
+  if(!e.target.classList.contains('chkd')) return;
+  setChkD(+e.target.dataset.k, +e.target.value || 0);
+});
 $('chkTables').addEventListener('click', e => {
+  if(e.target.closest('input')) return;
   const tr = e.target.closest('tr[data-c]'); if(!tr) return;
   const c = chkPts(chkNum())[+tr.dataset.c]; if(!c) return;
   map.setView([c.lat, c.lng], Math.max(map.getZoom(), 11)); $('map').scrollIntoView({behavior:'smooth', block:'center'});
