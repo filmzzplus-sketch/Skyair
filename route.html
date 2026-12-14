@@ -32,7 +32,7 @@ header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
 </style>
 <header class="top">
   <h1>เส้นทางและ Ground mark</h1>
-  <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะห่างจาก track มุม และทิศจาก CP</p>
+  <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track</p>
 </header>
 
 <style>
@@ -258,7 +258,7 @@ function mkLeg(a, b, i){
   lg.dseg = p => { const {at, xt} = lg.proj(p); return at < 0 ? Math.hypot(at, xt) : at > fl ? Math.hypot(at - fl, xt) : Math.abs(xt); };
   return lg;
 }
-const mkLegs = () => pts.slice(1).map((b, k) => mkLeg(pts[k], b, k));
+const mkLegs = () => { let c = 0; return pts.slice(1).map((b, k) => { const lg = mkLeg(pts[k], b, k); lg.cum = c; c += lg.len; return lg; }); };
 
 function bestLeg(p, W, legs){
   let best = null;
@@ -282,9 +282,10 @@ function crossings(g, lg){
   return out;
 }
 function mark(k, lg, at, xt, p, info){
-  const brgT = brg(lg.a, p), dcp = dist(lg.a, p);
-  const rel = dcp < 0.05 ? 0 : n180(brgT - lg.tc);
-  return Object.assign({k, leg: lg.i, atf: at, at: at*lg.sc, xt, lat: p.lat, lng: p.lng, brgT, dcp, rel}, info);
+  // จุดบน track ที่ใกล้ Ground mark ที่สุด → ระยะสะสมจากต้นทาง, ระยะสั้นสุด, มุมจาก track ไปหาจุดนั้น
+  const ac = Math.max(0, Math.min(lg.fl, at)), q = lg.pt(ac, 0), d = dist(q, p);
+  const bq = d < 0.05 ? null : brg(q, p), rel = bq == null ? 0 : n180(bq - lg.tc);
+  return Object.assign({k, leg: lg.i, atf: ac, from0: lg.cum + ac*lg.sc, d, bq, rel, lat: p.lat, lng: p.lng}, info);
 }
 
 // ===== วาดเส้นทาง =====
@@ -324,7 +325,7 @@ function renderList(){
       <input class="pname" data-i="${i}" value="${esc(p.name)}" aria-label="ชื่อจุด">
       <span class="ll">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span>
       <span class="acts"><button data-up="${i}" aria-label="เลื่อนขึ้น">↑</button><button data-dn="${i}" aria-label="เลื่อนลง">↓</button><button data-rm="${i}" aria-label="ลบจุด">✕</button></span></li>`;
-    if(legs[i]) h += `<li class="legi">TC ${pad3(legs[i].tc)}° • ${f1(legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
+    if(legs[i]) h += `<li class="legi">TC ${pad3(legs[i].tc)}° • ${f1(legs[i].len)} NM • สะสม ${f1(legs[i].cum + legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
   });
   $('plist').innerHTML = h || '<li class="empty mute">ยังไม่มีจุด — แตะบนแผนที่ หรือค้นหาด้านบน</li>';
 }
@@ -478,10 +479,10 @@ function processOsm(osm, legs, W){
         out.push(mark(k, lg, c.at, 0, lg.pt(c.at, 0), Object.assign({}, base, {ref: t.ref || '', hw: t.highway || '', ang: c.ang})));
     }
   }
-  out.sort((a, b) => a.leg - b.leg || a.at - b.at);
+  out.sort((a, b) => a.from0 - b.from0);
   const res = [];
   for(const m of out){
-    if(m.xt === 0 && res.some(r => r.leg === m.leg && r.k === m.k && label(r) === label(m) && Math.abs(r.at - m.at) < 0.5)) continue;
+    if(m.d < 0.05 && res.some(r => r.k === m.k && label(r) === label(m) && Math.abs(r.from0 - m.from0) < 0.5)) continue;
     res.push(m);
   }
   return res;
@@ -533,7 +534,7 @@ function build(legs, marks, smp, W){
       smp.forEach(s => { if(s.leg === lg.i && s.ele != null && (!best || s.ele > best.ele)) best = s; });
       if(best) marks.push(mark('terr', lg, best.at, best.xt, {lat: best.lat, lng: best.lng}, {name:'จุดสูงสุดในแนว', en:'', ele: best.ele}));
     });
-    marks.sort((a, b) => a.leg - b.leg || a.at - b.at);
+    marks.sort((a, b) => a.from0 - b.from0);
   }
   return {legs, marks, prof, cum0, total: c, W};
 }
@@ -577,27 +578,31 @@ function detail(m){
   if((m.k === 'peak' || m.k === 'terr') && m.ele != null) d.push(ft(m.ele).toLocaleString() + ' ft' + (m.k === 'terr' ? ' (DEM)' : ''));
   if(m.k === 'apt'){ d.push(m.aw === 'heliport' ? 'ลานเฮลิคอปเตอร์' : m.aw === 'airstrip' ? 'ลานบิน' : 'สนามบิน'); if(m.mil) d.push('ทหาร'); if(m.ele != null) d.push('สูง ' + ft(m.ele) + ' ft'); }
   if(m.k === 'road') d.push(m.hw === 'secondary' ? 'สายรอง' : m.hw === 'motorway' ? 'มอเตอร์เวย์' : 'สายหลัก');
-  if(m.ang != null) d.push(`ตัดทำมุม ${Math.round(m.ang)}°`);
   if(m.k === 'water') d.push(m.over ? 'บินผ่านเหนือน้ำ' : 'ขอบที่ใกล้ที่สุด');
   if(m.k === 'town') d.push(m.place === 'city' ? 'เมืองใหญ่' : 'ตัวเมือง / อำเภอ');
   if(m.en) d.push(m.en);
   return d.join(' • ');
 }
-const xtTxt = m => Math.abs(m.xt) < 0.05 ? 'บนเส้น track' : `${f1(Math.abs(m.xt))} NM ${m.xt > 0 ? 'ขวา' : 'ซ้าย'}`;
-const relTxt = m => Math.abs(m.rel) < 0.5 ? '0° ตรงหน้า' : `${Math.round(Math.abs(m.rel))}° ${m.rel > 0 ? 'ขวา' : 'ซ้าย'}`;
-const atTxt = m => (m.at < -0.05 ? '−' : '') + f1(Math.abs(m.at)) + ' NM';
+const onTrk = m => m.d < 0.05;
+const sideOf = m => m.rel > 0 ? 'ขวา' : 'ซ้าย';
+const fromTxt = m => f1(m.from0) + ' NM';
+const dTxt = m => onTrk(m) ? 'บนเส้น track' : `${f1(m.d)} NM ${sideOf(m)}`;
+// มุม = ทิศจากจุดใกล้สุดบน track ไปหา Ground mark (°T / °M) และมุมเทียบกับแนว track
+const angMain = m => m.ang != null ? `ตัด track ${Math.round(m.ang)}°` : onTrk(m) ? '—' : `${pad3(m.bq)}°T` + (S.vr ? ` / ${pad3(m.bq - S.vr)}°M` : '');
+const angSub = m => m.ang != null || onTrk(m) ? '' : `${Math.round(Math.abs(m.rel))}° ${sideOf(m)}ของ track`;
+const angTxt = m => [angMain(m), angSub(m)].filter(Boolean).join(' • ');
 
 function drawMarks(){
   gmLayer.clearLayers(); gmMarkers = [];
   if(!RES) return;
   RES.marks.forEach((m, i) => {
     const T = TYPES[m.k], lg = RES.legs[m.leg];
-    if(Math.abs(m.xt) >= 0.05){
+    if(!onTrk(m)){
       const ab = lg.pt(m.atf, 0);
       gmLayer.addLayer(L.polyline([[ab.lat, ab.lng], [m.lat, m.lng]], {color: T.c, weight: 1.5, dashArray: '4 4', opacity: .85, interactive: false}));
     }
     const mk = L.marker([m.lat, m.lng], {icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
-      .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${atTxt(m)} จาก ${esc(lg.a.name)} • ${xtTxt(m)}<br>มุมจาก CP ${relTxt(m)} • ทิศ ${pad3(m.brgT)}° ระยะ ${f1(m.dcp)} NM` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
+      .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${fromTxt(m)} จากต้นทาง • ${dTxt(m)}<br>มุม ${esc(angTxt(m))}` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
     gmLayer.addLayer(mk); gmMarkers[i] = mk;
   });
 }
@@ -616,14 +621,13 @@ function renderResults(){
     return `<article class="leg"><header>
       <h3>${esc(pts[lg.i]?.name ?? lg.a.name)} <span>→</span> ${esc(pts[lg.i + 1]?.name ?? lg.b.name)}</h3>
       <p class="meta"><b>TC ${pad3(lg.tc)}°</b>${S.vr ? ` • <b>MC ${pad3(lg.tc - S.vr)}°</b>` : ''} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm ? ` • พื้นสูงสุด ${ft(tm.m.ele).toLocaleString()} ft` : ''}</p></header>
-      <div class="scroll"><table class="stack"><thead><tr><th>จาก CP</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก CP</th><th>ทิศ / ระยะจาก CP</th><th>ข้อมูล</th></tr></thead><tbody>
+      <div class="scroll"><table class="stack"><thead><tr><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track</th><th>ข้อมูล</th></tr></thead><tbody>
       ${rows.map(({m, i}) => `<tr data-m="${i}" class="${m.k}">
-        <td data-l="จาก CP"><b>${atTxt(m)}</b>${tas && m.at >= 0 ? `<small>${Math.round(m.at/tas*60)} นาที</small>` : m.at < 0 ? '<small>ก่อนถึง CP</small>' : ''}</td>
+        <td data-l="จากต้นทาง"><b>${fromTxt(m)}</b>${tas ? `<small>${fmtMin(m.from0/tas*60)} ชม.:นาที</small>` : ''}</td>
         <td data-l="Ground mark"><span class="ic" style="--c:${TYPES[m.k].c}">${TYPES[m.k].s}</span><b>${esc(label(m))}</b><small>${esc(TYPES[m.k].t)}</small></td>
-        <td data-l="ห่างจาก track">${xtTxt(m)}</td>
-        <td data-l="มุมจาก CP">${relTxt(m)}</td>
-        <td data-l="ทิศ / ระยะ">${pad3(m.brgT)}° / ${f1(m.dcp)} NM</td>
-        <td data-l="ข้อมูล">${esc(detail(m))}</td></tr>`).join('') || `<tr><td colspan="6" class="mute">ไม่พบจุดสังเกตในแนว ±${W} NM</td></tr>`}
+        <td data-l="ห่างจาก track"><b>${dTxt(m)}</b></td>
+        <td data-l="มุมจาก track"><b>${esc(angMain(m))}</b>${angSub(m) ? `<small>${esc(angSub(m))}</small>` : ''}</td>
+        <td data-l="ข้อมูล">${esc(detail(m))}</td></tr>`).join('') || `<tr><td colspan="5" class="mute">ไม่พบจุดสังเกตในแนว ±${W} NM</td></tr>`}
       </tbody></table></div></article>`;
   }).join('');
   drawProfile();
@@ -659,7 +663,7 @@ function drawProfile(){
     s += `<text class="cp" x="${x}" y="${pt - 9}" text-anchor="${i === 0 ? 'start' : i === RES.cum0.length ? 'end' : 'middle'}">${esc(nm)}</text>`;
   });
   peaks.forEach(m => {
-    const x = X(RES.cum0[m.leg] + m.at), y = Y(ft(m.ele));
+    const x = X(m.from0), y = Y(ft(m.ele));
     s += `<text class="pk" x="${x}" y="${y}" text-anchor="middle">▲</text><text x="${x}" y="${y - 12}" text-anchor="middle">${esc((m.name || '').slice(0, 14))} ${ft(m.ele).toLocaleString()}</text>`;
   });
   s += `<text x="${pl}" y="${H - 6}">0 NM</text><text x="${Wd - pr}" y="${H - 6}" text-anchor="end">${f1(total)} NM</text><text x="${(pl + Wd - pr)/2}" y="${H - 6}" text-anchor="middle">ฟุต (ft) เทียบระยะทาง</text>`;
@@ -723,7 +727,7 @@ $('xGpx').addEventListener('click', () => {
 const need = () => { if(!RES){ status('กด "หา Ground mark" ก่อน', true); return false; } return true; };
 $('xWpt').addEventListener('click', () => {
   if(!need()) return;
-  share(`groundmarks-${stamp()}.gpx`, gpxWrap(RES.marks.map(m => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lng.toFixed(6)}">${m.ele != null ? `<ele>${m.ele.toFixed(0)}</ele>` : ''}<name>${esc(label(m))}</name><desc>${esc(TYPES[m.k].t + ' • ' + xtTxt(m) + ' • ' + detail(m))}</desc></wpt>`).join('\n')), 'application/gpx+xml');
+  share(`groundmarks-${stamp()}.gpx`, gpxWrap(RES.marks.map(m => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lng.toFixed(6)}">${m.ele != null ? `<ele>${m.ele.toFixed(0)}</ele>` : ''}<name>${esc(label(m))}</name><desc>${esc([TYPES[m.k].t, fromTxt(m) + ' จากต้นทาง', dTxt(m), angTxt(m), detail(m)].filter(Boolean).join(' • '))}</desc></wpt>`).join('\n')), 'application/gpx+xml');
 });
 function rowsFor(){
   return RES.marks.map(m => {
@@ -733,10 +737,14 @@ function rowsFor(){
 }
 $('xCsv').addEventListener('click', () => {
   if(!need()) return;
-  const head = ['ขา', 'TC', 'ระยะจาก CP (NM)', 'นาทีจาก CP', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน', 'มุมจาก CP (°)', 'ด้านมุม', 'ทิศจาก CP (°T)', 'ระยะจาก CP (NM)', 'ข้อมูล', 'Lat', 'Lon'];
-  const rows = rowsFor().map(({leg, m}) => [leg, pad3(RES.legs[m.leg].tc), f1(m.at), S.tas ? Math.round(m.at/S.tas*60) : '', TYPES[m.k].t, label(m),
-    f1(Math.abs(m.xt)), Math.abs(m.xt) < 0.05 ? 'บนเส้น' : m.xt > 0 ? 'ขวา' : 'ซ้าย', Math.round(Math.abs(m.rel)), Math.abs(m.rel) < 0.5 ? '' : m.rel > 0 ? 'ขวา' : 'ซ้าย',
-    pad3(m.brgT), f1(m.dcp), detail(m), m.lat.toFixed(5), m.lng.toFixed(5)]);
+  const head = ['ขา', 'TC', 'ระยะจากต้นทาง (NM)', 'เวลาจากต้นทาง', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน',
+    'มุมจาก track (°T)', 'มุมจาก track (°M)', 'มุมเทียบแนว track (°)', 'มุมตัด track (°)', 'ข้อมูล', 'Lat', 'Lon'];
+  const rows = rowsFor().map(({leg, m}) => {
+    const off = !onTrk(m) && m.ang == null;
+    return [leg, pad3(RES.legs[m.leg].tc), f1(m.from0), S.tas ? fmtMin(m.from0/S.tas*60) : '', TYPES[m.k].t, label(m),
+      f1(m.d), onTrk(m) ? 'บนเส้น' : sideOf(m), off ? pad3(m.bq) : '', off ? pad3(m.bq - (S.vr || 0)) : '',
+      off ? Math.round(Math.abs(m.rel)) + ' ' + sideOf(m) : '', m.ang != null ? Math.round(m.ang) : '', detail(m), m.lat.toFixed(5), m.lng.toFixed(5)];
+  });
   share(`groundmarks-${stamp()}.csv`, '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
 });
 $('xTxt').addEventListener('click', async () => {
@@ -744,7 +752,7 @@ $('xTxt').addEventListener('click', async () => {
   const lines = [];
   RES.legs.forEach(lg => {
     lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  TC ${pad3(lg.tc)}° ${f1(lg.len)} NM`);
-    RES.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${atTxt(m)}  ${label(m)} (${TYPES[m.k].t})  ${xtTxt(m)}  มุม ${relTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
+    RES.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${fromTxt(m)}  ${label(m)} (${TYPES[m.k].t})  ${dTxt(m)}  มุม ${angTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
     lines.push('');
   });
   const text = lines.join('\n');
