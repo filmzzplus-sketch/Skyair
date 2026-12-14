@@ -61,7 +61,13 @@ aside h2:first-child{margin-top:0}
 body.locked #qRes [data-add]{display:none}
 #plist .acts button:disabled{opacity:.3}
 #btnPt.reset{color:#b91c1c;border-color:#b91c1c}
-#cgmList{list-style:none;margin:0;padding:0}
+#cgmList,#refList{list-style:none;margin:0;padding:0}
+#refList li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0;font-size:15px}
+#refList button{min-height:40px;min-width:40px;padding:0;justify-content:center}
+#chkBtn.on{background:#1e3a8a}
+.leaflet-tooltip.lbl.chk{color:#1e3a8a;font-size:14px;line-height:1.25}
+.refpin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#1e3a8a;color:#fff;font-size:18px;border:2px solid #fff;box-shadow:0 1px 4px #0007}
+.chkpin{display:grid;place-items:center;width:22px;height:22px;border-radius:5px;background:#fff;color:#1e3a8a;border:2px solid #1e3a8a;font:700 11px 'IBM Plex Sans Thai',sans-serif}
 #cgmList li{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,9em) auto;gap:6px;align-items:center;padding:4px 0}
 #cgmList li.empty{display:block;font-size:14px}
 #cgmList select{min-height:40px;font-size:14px;padding:6px}
@@ -118,6 +124,14 @@ body.locked #qRes [data-add]{display:none}
     <h2>Ground mark ที่เพิ่มเอง</h2>
     <ul id="cgmList"></ul>
     <div class="row" style="margin-top:6px"><button id="cgmClr" class="ghost danger">ลบทั้งหมด</button></div>
+
+    <h2>เช็คตำแหน่งกับจุดอ้างอิง (กันหลง)</h2>
+    <ul id="refList"></ul>
+    <div class="row" style="margin-top:6px">
+      <label class="mute" style="font-size:13px;display:flex;align-items:center;gap:6px">จุดเช็คตามเส้นทาง<input id="chkN" type="number" inputmode="numeric" min="2" max="12" style="width:72px"> จุด</label>
+      <button id="chkBtn">⌖ เช็คกับ ตาคลี</button>
+    </div>
+    <p class="mute" style="font-size:13px;margin:6px 0 0">เพิ่มจุดอ้างอิงอื่นได้ด้วยปุ่ม ⌖ ในผลค้นหา</p>
 
     <h2>ตั้งค่า</h2>
     <div class="grid3">
@@ -204,6 +218,12 @@ tr.terr{background:color-mix(in srgb,var(--amb) 12%,transparent)}
   <p class="src">จุดสังเกตจาก © OpenStreetMap contributors (Overpass API) • ความสูงพื้นจาก Copernicus DEM ผ่าน Open-Meteo • ข้อมูลอาจไม่ครบหรือคลาดเคลื่อน ใช้ประกอบการวางแผนคู่กับแผนที่การบินเสมอ</p>
 </section>
 
+<section id="chkOut" hidden style="padding:0 16px 48px;max-width:1240px;margin:0 auto">
+  <h2 style="font-size:22px;margin:0 0 6px">เช็คตำแหน่งกับจุดอ้างอิง</h2>
+  <p class="cap">Radial = มุมแม่เหล็กจากจุดอ้างอิงไปหาจุดเช็ค (ใช้ Var ที่จุดอ้างอิง) • บินไป = มุมแม่เหล็กจากจุดเช็คกลับไปหาจุดอ้างอิง • จุดเช็คแบ่งระยะเท่าๆ กันตลอดเส้นทาง</p>
+  <div id="chkTables"></div>
+</section>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>/* magvar 2.2.0 (WMM2025) © Darren Yeates, MIT License */
 var MagVar=(()=>{var f0=Object.create;var O=Object.defineProperty;var D0=Object.getOwnPropertyDescriptor;var g0=Object.getOwnPropertyNames;var y0=Object.getPrototypeOf,d0=Object.prototype.hasOwnProperty;var x=(t,a)=>()=>{try{return a||t((a={exports:{}}).exports,a),a.exports}catch(o){throw a=0,o}},T0=(t,a)=>{for(var o in a)O(t,o,{get:a[o],enumerable:!0})},Z=(t,a,o,e)=>{if(a&&typeof a=="object"||typeof a=="function")for(let c of g0(a))!d0.call(t,c)&&c!==o&&O(t,c,{get:()=>a[c],enumerable:!(e=D0(a,c))||e.enumerable});return t};var C0=(t,a,o)=>(o=t!=null?f0(y0(t)):{},Z(a||!t||!t.__esModule?O(o,"default",{value:t,enumerable:!0}):o,t)),p0=t=>Z(O({},"__esModule",{value:!0}),t);var K=x((j0,k)=>{var U0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[-29351.8,-1410.8,0,0,0,0,0,0,0,0,0,0,0],[-2556.6,2951.1,1649.3,0,0,0,0,0,0,0,0,0,0],[1361,-2404.1,1243.8,453.6,0,0,0,0,0,0,0,0,0],[895,799.5,55.7,-281.1,12.1,0,0,0,0,0,0,0,0],[-233.2,368.9,187.2,-138.7,-142,20.9,0,0,0,0,0,0,0],[64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,0,0,0,0,0,0],[79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,0,0,0,0,0],[23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,.9,0,0,0,0],[4.6,7.8,3,-.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,0,0,0],[-1.3,-6.4,.2,2,-1,-.6,-.9,1.5,.9,-2.7,-3.9,0,0],[2.9,-1.5,-2.5,2.4,-.6,-.1,-.6,-.1,1.1,-1,-.2,2.6,0],[-2,-.2,.3,1.2,-1.3,.6,.6,.5,-.1,-.4,-.2,-1.3,-.7]],b0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[0,4545.4,0,0,0,0,0,0,0,0,0,0,0],[0,-3133.6,-815.1,0,0,0,0,0,0,0,0,0,0],[0,-56.6,237.5,-549.5,0,0,0,0,0,0,0,0,0],[0,278.6,-133.9,212,-375.6,0,0,0,0,0,0,0,0],[0,45.4,220.2,-122.9,43,106.1,0,0,0,0,0,0,0],[0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,0,0,0,0,0],[0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,0,0,0,0],[0,7.1,-12.6,11.4,-9.7,12.7,.7,-5.2,3.9,0,0,0,0],[0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-.6,.8,10,0,0,0],[0,3.3,0,2.4,5.3,-9.1,.4,-4.2,-3.8,.9,-9.1,0,0],[0,0,2.9,-.6,.2,.5,-.3,-1.2,-1.7,-2.9,-1.8,-2.3,0],[0,-1.3,.7,1,-1.4,0,.6,-.1,.8,.1,-1,.1,.2]],A0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[12,9.7,0,0,0,0,0,0,0,0,0,0,0],[-11.6,-5.2,-8,0,0,0,0,0,0,0,0,0,0],[-1.3,-4.2,.4,-15.6,0,0,0,0,0,0,0,0,0],[-1.6,-2.4,-6,5.6,-7,0,0,0,0,0,0,0,0],[.6,1.4,0,.6,2.2,.9,0,0,0,0,0,0,0],[-.2,-.4,.9,1.2,-.9,.3,.9,0,0,0,0,0,0],[-0,-.1,-.1,.5,-.1,-.8,-.8,.8,0,0,0,0,0],[-.1,.2,0,.5,-.1,.3,.2,-0,.2,0,0,0,0],[-0,-.1,.1,.3,-.3,0,.3,-.1,.1,-.1,0,0,0],[.1,0,.1,.1,-0,-.3,0,-.1,-.1,-0,-0,0,0],[0,-0,0,0,0,-.1,0,-0,-.1,-.1,-.1,-.1,0],[0,0,-0,-0,-0,-0,.1,-0,0,0,-.1,-0,-.1]],O0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[0,-21.5,0,0,0,0,0,0,0,0,0,0,0],[0,-27.7,-12.1,0,0,0,0,0,0,0,0,0,0],[0,4,-.3,-4.1,0,0,0,0,0,0,0,0,0],[0,-1.1,4.1,1.6,-4.4,0,0,0,0,0,0,0,0],[0,-.5,2.2,.4,1.7,1.9,0,0,0,0,0,0,0],[0,.3,-1.6,-.4,.9,.7,.9,0,0,0,0,0,0],[0,.6,.5,-.8,0,-1,.6,-.2,0,0,0,0,0],[0,-.2,.5,-.4,.4,-.5,-.6,.3,.2,0,0,0,0],[0,-.3,.3,-.3,.3,.2,-.1,-.2,.4,.1,0,0,0],[0,0,-0,-.2,.1,-.1,.1,0,-.1,.2,-0,0,0],[0,-0,.1,-0,.1,-0,-0,.1,-0,0,0,0,0],[0,-0,0,-.1,.1,-0,-0,-0,0,-0,-0,0,-.1]],_0=2460677;k.exports={gnmWmm:U0,hnmWmm:b0,gtnmWmm:A0,htnmWmm:O0,julianDaysCOF:_0,MODEL_EPOCH:2025,MODEL_VALID_UNTIL:2030}});var t0=x((G0,Q)=>{var E0=.017453292519943295,L0=57.29577951308232,P0=(t,a)=>{let o=10**a;return Math.round(t*o)/o},x0=(t,a,o)=>Date.UTC(t,a,o)/864e5+24405875e-1,W=(t=new Date)=>{let a=t.getUTCFullYear(),o=Date.UTC(a,0,1),e=Date.UTC(a+1,0,1),c=Date.UTC(a,t.getUTCMonth(),t.getUTCDate(),t.getUTCHours(),t.getUTCMinutes(),t.getUTCSeconds(),t.getUTCMilliseconds());return a+(c-o)/(e-o)},W0=t=>{if(t==null)return W(new Date);if(t instanceof Date)return W(t);if(typeof t=="number"&&Number.isFinite(t))return t;throw new TypeError("when must be a decimal year number or Date")},F0=(t,a)=>Array.from({length:t},()=>Array(a).fill(0));Q.exports={deg2rad:t=>t*E0,rad2deg:t=>t*L0,roundToDecimalPlace:P0,gregorianToJulian:x0,dateToDecimalYear:W,resolveDecimalYear:W0,zeroArray2D:F0}});var c0=x((J0,s0)=>{var{gnmWmm:q0,gtnmWmm:v0,hnmWmm:I0,htnmWmm:N0,julianDaysCOF:V0,MODEL_EPOCH:y,MODEL_VALID_UNTIL:v}=K(),{deg2rad:n0,rad2deg:o0,zeroArray2D:d,roundToDecimalPlace:f,resolveDecimalYear:r0}=t0(),u=12,l=u+1,m={a:6378.137,b:6356.7523142,r0:6371.2},i=d(l,l),M=d(l,l),I=d(l,l),N=d(l,l),F=new Array(l).fill(0),q=new Array(l).fill(0),V=new Array(l).fill(0),D=d(l,l).map(t=>t.map(()=>[0,0]));for(let t=2;t<=u;t++)V[t]=Math.sqrt((2*t-1)/(2*t));for(let t=0;t<=u;t++){let a=t*t;for(let o=Math.max(t+1,2);o<=u;o++)D[t][o][0]=Math.sqrt((o-1)*(o-1)-a),D[t][o][1]=1/Math.sqrt(o*o-a)}var a0=Number.NaN,e0=!1,w0=t=>{!e0&&(t<y||t>=v)&&(e0=!0,console.warn(`magvar: decimal year ${t} is outside the WMM ${y}-${v} validity period; results may be inaccurate.`))},R0=t=>{if(t===a0)return;a0=t;let a=t-y;for(let o=1;o<=u;o++)for(let e=0;e<=o;e++)I[o][e]=q0[o][e]+a*v0[o][e],N[o][e]=I0[o][e]+a*N0[o][e]},w=(t,a,o,e=0)=>{w0(t),R0(t);let c=n0(a),z=n0(o),T=Math.sin(c),S=Math.cos(c),_=Math.sqrt(m.a**2*S**2+m.b**2*T**2),E=Math.atan2(S*(e*_+m.a**2),T*(e*_+m.b**2)),i0=Math.sqrt(e**2+2*e*_+(m.a**4-(m.a**4-m.b**4)*T**2)/(m.a**2-(m.a**2-m.b**2)*T**2)),g=Math.cos(E),h=Math.sin(E),m0=1/(h+(h===0?1e-8:0));i[0][0]=1,i[1][1]=h,M[0][0]=0,M[1][1]=g,i[1][0]=g,M[1][0]=-h;for(let n=2;n<=u;n++)i[n][n]=i[n-1][n-1]*h*V[n],M[n][n]=(M[n-1][n-1]*h+i[n-1][n-1]*g)*V[n];for(let n=0;n<=u;n++)for(let r=Math.max(n+1,2);r<=u;r++)i[r][n]=(i[r-1][n]*g*(2*r-1)-i[r-2][n]*D[n][r][0])*D[n][r][1],M[r][n]=((M[r-1][n]*g-i[r-1][n]*h)*(2*r-1)-M[r-2][n]*D[n][r][0])*D[n][r][1];for(let n=0;n<=u;n++)F[n]=Math.sin(n*z),q[n]=Math.cos(n*z);let L=0,P=0,B=0,H=m.r0/i0,C=H**2;for(let n=1;n<=u;n++){let r=0,J=0,X=0;for(let s=0;s<=n;s++){let Y=I[n][s]*q[s]+N[n][s]*F[s];r+=Y*i[n][s],J+=Y*M[n][s],X+=s*(I[n][s]*F[s]-N[n][s]*q[s])*i[n][s]}C*=H,L+=(n+1)*r*C,P-=J*C,B+=X*C*m0}let $=E-(Math.PI/2-c),j=Math.sin($),G=Math.cos($),p=-P*G-L*j,U=B,b=P*j-L*G,A=Math.hypot(p,U),u0=Math.hypot(A,b),M0=p!==0||U!==0?o0(Math.atan2(U,p)):0,h0=A!==0||b!==0?o0(Math.atan2(b,A)):0;return{declination:f(M0,2),inclination:f(h0,2),x:f(p,1),y:f(U,1),z:f(b,1),h:f(A,1),f:f(u0,1),decimalYear:t}},R=(t,a,o,e=0)=>w(t,a,o,e).declination,z0=(t,a,o,e=0)=>{let c=y+(t-V0)/365.25;return R(c,a,o,e)},S0=(t,a,o=0,e)=>R(r0(e),t,a,o),B0=(t,a,o=0,e)=>w(r0(e),t,a,o);s0.exports={magvar:S0,magneticField:B0,calculateMagVar:z0,calculateMagVarForDecimalYear:R,calculateMagneticField:w,MODEL_EPOCH:y,MODEL_VALID_UNTIL:v}});var H0={};T0(H0,{magvar:()=>l0.magvar});var l0=C0(c0());return p0(H0);})();
@@ -252,7 +272,7 @@ const TYPES = {
 };
 const TOG = [['peak','ภูเขา'],['apt','สนามบิน / ฮ.'],['road','ถนนสายหลัก'],['road2','ถนนสายรอง'],['rail','ทางรถไฟ'],['river','แม่น้ำ'],['water','อ่าง / บึง'],['town','ตัวเมือง']];
 
-const S = Object.assign({w:5, tas:90, base:'', lbl:true}, LS.get('ska_set', {}));
+const S = Object.assign({w:5, tas:90, base:'', lbl:true, chk:false, chkN:5}, LS.get('ska_set', {}));
 S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true, river:true, water:true, town:true}, S.types || {});
 const saveS = () => LS.set('ska_set', S);
 let pts = LS.get('ska_pts', []);
@@ -260,6 +280,9 @@ let RES = null, V = null, busy = false, SR = [];
 let cgm = LS.get('ska_cgm', []);
 let mode = pts.length < 2 ? 'route' : 'view';   // view = ดูอย่างเดียว แตะแผนที่ไม่เพิ่มอะไร   // Ground mark ที่เพิ่มเอง
 const saveCgm = () => LS.set('ska_cgm', cgm);
+// จุดอ้างอิงสำหรับเช็คตำแหน่ง ค่าเริ่มต้น = ARP ตาคลี (AIP: 151638.35N 1001745.10E, TACAN TKL ในสนาม)
+let refs = LS.get('ska_refs', null) || [{name: 'ตาคลี VTPI', lat: 15.277319, lng: 100.295861}];
+const saveRefs = () => LS.set('ska_refs', refs);
 
 // ===== แผนที่ =====
 const map = L.map('map', {zoomControl:true}).setView([14.9, 100.4], 8);
@@ -480,17 +503,18 @@ async function search(){
   }catch{}
   SR = out;
   $('qRes').innerHTML = out.map((x, i) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span>
-    <span class="row" style="flex-wrap:nowrap"><button class="ghost" data-see="${i}">ดู</button><button class="ghost" data-gm="${i}">+ GM</button><button data-add="${i}">+ จุด</button></span></li>`).join('')
+    <span class="row" style="flex-wrap:nowrap"><button class="ghost" data-see="${i}">ดู</button><button class="ghost" data-gm="${i}">+ GM</button><button class="ghost" data-ref="${i}" aria-label="ตั้งเป็นจุดอ้างอิง">⌖</button><button data-add="${i}">+ จุด</button></span></li>`).join('')
     || '<li class="mute">ไม่พบ ลองพิมพ์ชื่ออื่น หรือแตะบนแผนที่แทน</li>';
 }
 $('qGo').addEventListener('click', search);
 $('q').addEventListener('keydown', e => { if(e.key === 'Enter') search(); });
 $('qRes').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;
-  const x = SR[+(b.dataset.add ?? b.dataset.gm ?? b.dataset.see)]; if(!x) return;
+  const x = SR[+(b.dataset.add ?? b.dataset.gm ?? b.dataset.ref ?? b.dataset.see)]; if(!x) return;
   map.setView([x.lat, x.lng], Math.max(map.getZoom(), 11));
   if(b.dataset.add != null){ addPt(x); $('qRes').innerHTML = ''; $('q').value = ''; }
   if(b.dataset.gm != null){ addCgm(x, x.name); $('qRes').innerHTML = ''; $('q').value = ''; }
+  if(b.dataset.ref != null){ refs.push({name: x.name, lat: x.lat, lng: x.lng}); saveRefs(); S.chk = true; saveS(); renderChk(); $('qRes').innerHTML = ''; $('q').value = ''; }
 });
 
 // ===== ตั้งค่า =====
@@ -658,6 +682,7 @@ function loadRes(){
 }
 function refresh(){
   updateLock();
+  renderChk();
   if(pts.length < 2 || (!RES && !cgm.length)){ V = null; drawMarks(); renderResults(); renderCgm(); return; }
   const legs = RES ? RES.legs : mkLegs();
   const cm = cgm.map((g, ci) => {
@@ -668,6 +693,71 @@ function refresh(){
   V = Object.assign({}, base, {marks: [...base.marks, ...cm].sort((a, b) => a.from0 - b.from0)});
   drawMarks(); renderResults(); renderCgm();
 }
+// ===== เช็คกับจุดอ้างอิง =====
+const chkLayer = L.layerGroup().addTo(map);
+function chkPts(n){
+  const legs = mkLegs(); if(!legs.length) return [];
+  const total = legs.reduce((s, lg) => s + lg.len, 0);
+  return Array.from({length: n}, (_, k) => {
+    const d = total*k/(n - 1), lg = legs.find(l => d <= l.cum + l.len + 1e-6) || legs[legs.length - 1];
+    const p = lg.pt(Math.min(lg.fl, Math.max(0, (d - lg.cum)/lg.sc)), 0);
+    return {k, d, lat: p.lat, lng: p.lng, leg: lg.i, tag: k === 0 ? 'ต้นทาง' : k === n - 1 ? 'ปลายทาง' : ''};
+  });
+}
+function chkCalc(r, c){
+  return {rad: norm(brg(r, c) - VAR(r.lat, r.lng)), dist: dist(r, c), to: norm(brg(c, r) - VAR(c.lat, c.lng))};
+}
+function renderChk(){
+  const n = Math.min(12, Math.max(2, S.chkN || 5));
+  $('chkN').value = n;
+  $('refList').innerHTML = refs.map((r, i) => `<li><span class="refpin" style="width:26px;height:26px;font-size:15px">⌖</span><span>${esc(r.name)}<small class="mute" style="display:block;font-size:12px">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)} • Var ${varTxt(VAR(r.lat, r.lng))}</small></span><button class="ghost" data-rrm="${i}" aria-label="ลบจุดอ้างอิง">✕</button></li>`).join('')
+    || '<li class="mute" style="display:block">ยังไม่มีจุดอ้างอิง — ค้นหาแล้วกด ⌖</li>';
+  $('chkBtn').textContent = S.chk ? 'ซ่อนการเช็ค' : refs.length === 1 ? `⌖ เช็คกับ ${refs[0].name.split(' ')[0]}` : '⌖ เช็คกับจุดอ้างอิง';
+  $('chkBtn').classList.toggle('on', !!S.chk);
+  chkLayer.clearLayers();
+  const show = S.chk && refs.length && pts.length >= 2;
+  $('chkOut').hidden = !show;
+  if(!show) return;
+  const cps = chkPts(n), short = r => r.name.split(' ')[0];
+  refs.forEach(r => {
+    chkLayer.addLayer(L.marker([r.lat, r.lng], {interactive:false, icon: L.divIcon({className:'', html:'<span class="refpin">⌖</span>', iconSize:[30,30], iconAnchor:[15,15]})})
+      .bindTooltip(esc(r.name), {permanent:true, direction:'bottom', offset:[0, 14], className:'lbl chk'}));
+    cps.forEach(c => chkLayer.addLayer(L.polyline([[r.lat, r.lng], [c.lat, c.lng]], {color:'#1e3a8a', weight:1.5, dashArray:'2 6', opacity:.8, interactive:false})));
+  });
+  cps.forEach(c => {
+    const txt = refs.map(r => { const v = chkCalc(r, c); return `${refs.length > 1 ? esc(short(r)) + ' ' : ''}${pad3(v.rad)}°/${Math.round(v.dist)} NM`; }).join('<br>');
+    chkLayer.addLayer(L.marker([c.lat, c.lng], {interactive:false, icon: L.divIcon({className:'', html:`<span class="chkpin">C${c.k + 1}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
+      .bindTooltip(txt, {permanent:true, direction:'left', offset:[-12, 0], className:'lbl chk'}));
+  });
+  const tas = S.tas || 0;
+  $('chkTables').innerHTML = refs.map(r => `<article class="leg"><header style="border-left-color:#1e3a8a">
+      <h3>เช็คกับ ${esc(r.name)}</h3><p class="meta">Var ที่จุดอ้างอิง ${varTxt(VAR(r.lat, r.lng))} • ${n} จุดเช็คตลอดเส้นทาง</p></header>
+    <div class="scroll"><table class="stack"><thead><tr><th>จุดเช็ค</th><th>จากต้นทาง</th><th>Radial จาก ${esc(short(r))} (°M)</th><th>ระยะจาก ${esc(short(r))}</th><th>บินไป ${esc(short(r))} (°M)</th></tr></thead><tbody>
+    ${cps.map(c => { const v = chkCalc(r, c); return `<tr data-c="${c.k}">
+      <td data-l="จุดเช็ค"><b>C${c.k + 1}</b>${c.tag ? `<small>${c.tag}</small>` : `<small>ขา ${esc(pts[c.leg]?.name)} → ${esc(pts[c.leg + 1]?.name)}</small>`}</td>
+      <td data-l="จากต้นทาง"><b>${f1(c.d)} NM</b>${tas ? `<small>${fmtMin(c.d/tas*60)} ชม.:นาที</small>` : ''}</td>
+      <td data-l="Radial"><b>${pad3(v.rad)}°</b></td>
+      <td data-l="ระยะ"><b>${f1(v.dist)} NM</b></td>
+      <td data-l="บินไป"><b>${pad3(v.to)}°</b></td></tr>`; }).join('')}
+    </tbody></table></div></article>`).join('');
+}
+$('chkBtn').addEventListener('click', () => {
+  if(!refs.length) return status('ยังไม่มีจุดอ้างอิง ค้นหาแล้วกด ⌖', true);
+  if(pts.length < 2) return status('ต้องมีเส้นทางอย่างน้อย 2 จุดก่อน', true);
+  S.chk = !S.chk; saveS(); renderChk();
+  if(S.chk){ const g = L.featureGroup(chkLayer.getLayers().filter(l => l.getLatLng)); routeLine.getLatLngs().length && map.fitBounds(g.getBounds().extend(routeLine.getBounds()), {padding:[40,40]}); }
+});
+$('chkN').addEventListener('change', () => { S.chkN = Math.min(12, Math.max(2, Math.round(+$('chkN').value) || 5)); saveS(); renderChk(); });
+$('refList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rrm]'); if(!b) return;
+  refs.splice(+b.dataset.rrm, 1); saveRefs(); if(!refs.length) S.chk = false; renderChk();
+});
+$('chkTables').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-c]'); if(!tr) return;
+  const c = chkPts(Math.min(12, Math.max(2, S.chkN || 5)))[+tr.dataset.c]; if(!c) return;
+  map.setView([c.lat, c.lng], Math.max(map.getZoom(), 11)); $('map').scrollIntoView({behavior:'smooth', block:'center'});
+});
+
 const KINDS = [['user','อื่นๆ'],['peak','ภูเขา'],['apt','สนามบิน / ลาน ฮ.'],['town','เมือง / หมู่บ้าน'],['water','แหล่งน้ำ'],['road','ถนน / สะพาน'],['rail','ทางรถไฟ']];
 function renderCgm(){
   $('cgmList').innerHTML = cgm.map((g, i) => `<li>
@@ -928,6 +1018,11 @@ $('xTxt').addEventListener('click', async () => {
   V.legs.forEach(lg => {
     lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  MC ${pad3(lg.mc)}° ${f1(lg.len)} NM`);
     V.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${cpTxt(m)} จาก CP / ${fromTxt(m)} จากต้นทาง  ${label(m)} (${TYPES[m.k].t})  ${dTxt(m)}  มุม ${angTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
+    lines.push('');
+  });
+  if(S.chk && refs.length) refs.forEach(r => {
+    lines.push(`เช็คกับ ${r.name} (Radial °M / ระยะ / บินไป °M)`);
+    chkPts(Math.min(12, Math.max(2, S.chkN || 5))).forEach(c => { const v = chkCalc(r, c); lines.push(`  C${c.k + 1} ${f1(c.d)} NM จากต้นทาง  R${pad3(v.rad)}° / ${f1(v.dist)} NM  บินไป ${pad3(v.to)}°`); });
     lines.push('');
   });
   const text = lines.join('\n');
