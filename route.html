@@ -76,6 +76,7 @@ body.locked #qRes [data-add]{display:none}
 #mapBtns button{background:#fff;font-weight:700;box-shadow:0 1px 4px #0004;justify-content:center}
 #btnPt{color:#c026d3;border:2px solid #c026d3}#btnPt.on{background:#c026d3;color:#fff}
 #btnGm{color:#7c3aed;border:2px solid #7c3aed}#btnGm.on{background:#7c3aed;color:#fff}
+#btnChk{color:#1e3a8a;border:2px solid #1e3a8a}#btnChk.on{background:#1e3a8a;color:#fff}
 .badge{font-size:12px;font-weight:700;padding:4px 8px;border-radius:6px;color:#fff;background:var(--sky);text-align:center;min-width:58px}
 .badge.dep{background:#15803d}.badge.dst{background:#b91c1c}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -101,6 +102,7 @@ body.locked #qRes [data-add]{display:none}
     <div id="mapBtns">
       <button id="btnPt" title="แก้จุดเส้นทาง" aria-label="แก้จุดเส้นทาง">✏️ จุด</button>
       <button id="btnGm" title="เพิ่ม Ground mark เอง" aria-label="เพิ่ม Ground mark เอง">✚ GM</button>
+      <button id="btnChk" title="เช็คกับจุดอ้างอิง" aria-label="เช็คกับจุดอ้างอิง">⌖ เช็ค</button>
     </div>
   </section>
 
@@ -713,7 +715,7 @@ function renderChk(){
   $('refList').innerHTML = refs.map((r, i) => `<li><span class="refpin" style="width:26px;height:26px;font-size:15px">⌖</span><span>${esc(r.name)}<small class="mute" style="display:block;font-size:12px">${r.lat.toFixed(4)}, ${r.lng.toFixed(4)} • Var ${varTxt(VAR(r.lat, r.lng))}</small></span><button class="ghost" data-rrm="${i}" aria-label="ลบจุดอ้างอิง">✕</button></li>`).join('')
     || '<li class="mute" style="display:block">ยังไม่มีจุดอ้างอิง — ค้นหาแล้วกด ⌖</li>';
   $('chkBtn').textContent = S.chk ? 'ซ่อนการเช็ค' : refs.length === 1 ? `⌖ เช็คกับ ${refs[0].name.split(' ')[0]}` : '⌖ เช็คกับจุดอ้างอิง';
-  $('chkBtn').classList.toggle('on', !!S.chk);
+  $('chkBtn').classList.toggle('on', !!S.chk); $('btnChk').classList.toggle('on', !!S.chk);
   chkLayer.clearLayers();
   const show = S.chk && refs.length && pts.length >= 2;
   $('chkOut').hidden = !show;
@@ -741,6 +743,7 @@ function renderChk(){
       <td data-l="บินไป"><b>${pad3(v.to)}°</b></td></tr>`; }).join('')}
     </tbody></table></div></article>`).join('');
 }
+$('btnChk').addEventListener('click', () => $('chkBtn').click());
 $('chkBtn').addEventListener('click', () => {
   if(!refs.length) return status('ยังไม่มีจุดอ้างอิง ค้นหาแล้วกด ⌖', true);
   if(pts.length < 2) return status('ต้องมีเส้นทางอย่างน้อย 2 จุดก่อน', true);

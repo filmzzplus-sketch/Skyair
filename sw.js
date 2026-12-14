@@ -41,7 +41,7 @@ async function shell(req){
 // หน้าแอป: ลองเน็ตก่อน (อัปเดตได้) ถ้าช้าเกิน 3 วิ หรือออฟไลน์ ใช้ตัวที่เก็บไว้
 async function page(req){
   const cache = await caches.open(SHELL);
-  const net = fetch(req).then(res => { if(res.ok) cache.put(req, res.clone()).catch(() => {}); return res; });
+  const net = fetch(req, {cache: 'no-cache'}).then(res => { if(res.ok) cache.put(req, res.clone()).catch(() => {}); return res; });
   const cached = await cache.match(req, {ignoreSearch:true});
   if(!cached) return net.catch(() => new Response('ออฟไลน์ และยังไม่มีแอปเก็บไว้ในเครื่อง',
     {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}}));
