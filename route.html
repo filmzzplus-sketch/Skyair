@@ -31,7 +31,7 @@ header.top h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1;font-weigh
 header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
 </style>
 <header class="top">
-  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v9 • เช็คสนามบิน</small></h1>
+  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v10 • PDF</small></h1>
   <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track เทียบทิศเหนือแม่เหล็ก</p>
 </header>
 
@@ -72,6 +72,7 @@ body.locked #qRes [data-add]{display:none}
 #cgmList li.empty{display:block;font-size:14px}
 #cgmList select{min-height:40px;font-size:14px;padding:6px}
 #cgmList button{min-height:40px;min-width:40px;padding:0;justify-content:center}
+#pdfWait{position:fixed;inset:0;z-index:10000;background:var(--bg);display:grid;place-items:center;font-size:18px;font-weight:600;text-align:center;padding:20px}
 #mapBtns{position:absolute;left:10px;bottom:44px;z-index:600;display:flex;flex-direction:column;gap:8px}
 #mapBtns button{background:#fff;font-weight:700;box-shadow:0 1px 4px #0004;justify-content:center}
 #btnPt{color:#c026d3;border:2px solid #c026d3}#btnPt.on{background:#c026d3;color:#fff}
@@ -165,9 +166,11 @@ body.locked #qRes [data-add]{display:none}
       <button id="xWpt" class="ghost">GPX Ground mark</button>
       <button id="xCsv" class="ghost">CSV (Excel)</button>
       <button id="xTxt" class="ghost">คัดลอกข้อความ</button>
-      <button id="xPrint" class="ghost">พิมพ์ / PDF</button>
+      <button id="xPdf" style="background:#b91c1c">สร้าง PDF</button>
+      <button id="xPdfGo" style="background:#15803d" hidden>📄 เปิด / แชร์ PDF</button>
+      <button id="xPrint" class="ghost">พิมพ์</button>
     </div>
-    <p class="mute" style="font-size:13px;margin:8px 0 0">GPX เส้นทางเปิดใน Enroute ได้ (แชร์ไฟล์ → Enroute) • แผนที่ด้านบนไม่มีตำแหน่งตัวเอง แคปจอเป็นภาพเส้นทางได้เลย</p>
+    <p class="mute" style="font-size:13px;margin:8px 0 0">สร้าง PDF แล้วกด "เปิด / แชร์ PDF" → ส่งเข้า Goodnotes หรือบันทึกลงไฟล์ • GPX เส้นทางเปิดใน Enroute ได้ (แชร์ไฟล์ → Enroute) • แผนที่ด้านบนไม่มีตำแหน่งตัวเอง แคปจอเป็นภาพเส้นทางได้เลย</p>
   </aside>
 </main>
 
@@ -1066,6 +1069,179 @@ $('xTxt').addEventListener('click', async () => {
   }
 });
 $('xPrint').addEventListener('click', () => window.print());
+
+// ===== สร้าง PDF เอง (iPad/iPhone มักสั่งพิมพ์จากเว็บไม่ได้) =====
+const LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
+const libP = {};
+const loadJs = src => libP[src] ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok;
+  s.onerror = () => { delete libP[src]; no(new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ ตรวจอินเทอร์เน็ต')); };
+  document.head.appendChild(s);
+});
+// วาดแผนที่ลง canvas เอง: กระเบื้องแผนที่ + เส้นทาง + Ground mark + ป้าย (ไม่มีตำแหน่งตัวเอง)
+async function renderMapCanvas(W){
+  const ll = pts.map(p => L.latLng(p.lat, p.lng));
+  if(V) V.marks.forEach(m => ll.push(L.latLng(m.lat, m.lng)));
+  if(S.chk) refs.forEach(r => ll.push(L.latLng(r.lat, r.lng)));
+  const b = L.latLngBounds(ll), pad = 90;
+  // ซูมแบบทศนิยมให้เส้นทางเต็มกรอบพอดี
+  const a0 = map.project(b.getNorthWest(), 10), c0 = map.project(b.getSouthEast(), 10);
+  // กรอบภาพตามรูปทรงเส้นทาง (เส้นทางแนวตั้งได้ภาพแนวตั้ง) สูงไม่เกินหนึ่งหน้า A4
+  const H = Math.round(Math.max(0.6*W, Math.min(1.12*W, (W - 2*pad)*(c0.y - a0.y + 1)/(c0.x - a0.x + 1) + 2*pad)));
+  const z = Math.max(4, Math.min(15, 10 + Math.log2(Math.min((W - 2*pad)/Math.max(1, c0.x - a0.x), (H - 2*pad)/Math.max(1, c0.y - a0.y)))));
+  const nw = map.project(b.getNorthWest(), z), se = map.project(b.getSouthEast(), z);
+  const o = L.point((nw.x + se.x)/2 - W/2, (nw.y + se.y)/2 - H/2);
+  const P = (lat, lng) => { const q = map.project([lat, lng], z); return [q.x - o.x, q.y - o.y]; };
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#e5e7eb'; g.fillRect(0, 0, W, H);
+  const base = Object.values(bases).find(l => map.hasLayer(l)) || Object.values(bases)[0];
+  let fail = 0, total = 0;
+  for(const lyr of (base.getLayers ? base.getLayers() : [base])){
+    const tz = Math.min(Math.round(z), lyr.options.maxNativeZoom ?? lyr.options.maxZoom), ts = 256*2**(z - tz), n = 2**tz, sub = lyr.options.subdomains;
+    const jobs = [];
+    for(let x = Math.floor(o.x/ts); x <= Math.floor((o.x + W)/ts); x++) for(let y = Math.floor(o.y/ts); y <= Math.floor((o.y + H)/ts); y++){
+      if(y < 0 || y >= n) continue;
+      const xx = ((x % n) + n) % n, url = L.Util.template(lyr._url, {s: sub[Math.abs(xx + y) % sub.length], x: xx, y, z: tz, r: ''});
+      total++;
+      jobs.push(new Promise(res => {
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => { g.drawImage(im, x*ts - o.x, y*ts - o.y, ts, ts); res(); };
+        im.onerror = () => { fail++; res(); };
+        im.src = url;
+      }));
+    }
+    await Promise.all(jobs);
+  }
+  const F = (px, w = 700) => `${w} ${Math.round(px)}px 'IBM Plex Sans Thai', sans-serif`;
+  const text = (t, x, y, col, px, al = 'left') => {
+    g.font = F(px); g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.lineWidth = px/3.5; g.strokeStyle = '#fff'; g.strokeText(t, x, y); g.fillStyle = col; g.fillText(t, x, y);
+  };
+  const line = (a, col, w, dash) => { g.beginPath(); g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; a.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.setLineDash([]); };
+  const dot = (x, y, r, fill, stroke, sw) => { g.beginPath(); g.arc(x, y, r, 0, 2*Math.PI); if(fill){ g.fillStyle = fill; g.fill(); } if(stroke){ g.strokeStyle = stroke; g.lineWidth = sw; g.stroke(); } };
+  const glyph = (s, x, y, px, col) => { g.font = F(px); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(s, x, y + 1); };
+  const legs = mkLegs();
+  if(S.w > 0){
+    g.fillStyle = 'rgba(192,38,211,0.08)';
+    legs.forEach(lg => { g.beginPath(); [lg.pt(0, -S.w), lg.pt(lg.fl, -S.w), lg.pt(lg.fl, S.w), lg.pt(0, S.w)].forEach((p, i) => { const [x, y] = P(p.lat, p.lng); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill(); });
+  }
+  const chkOn = S.chk && refs.length, cps = chkOn ? chkPts(chkNum()) : [];
+  if(chkOn) refs.forEach(r => cps.forEach(c => line([P(c.lat, c.lng), P(r.lat, r.lng)], 'rgba(30,58,138,.75)', 2, [5, 10])));
+  line(pts.map(p => P(p.lat, p.lng)), '#c026d3', 6);
+  if(V){
+    const used = new Set();
+    V.marks.forEach(m => {
+      const T = TYPES[m.k], lg = V.legs[m.leg], ab = lg.pt(m.atf, 0), [ax, ay] = P(ab.lat, ab.lng), [mx, my] = P(m.lat, m.lng), east = mx >= ax, key = Math.round(m.from0);
+      if(!onTrk(m)) line([[ax, ay], [mx, my]], S.lbl ? '#dc2626' : T.c, S.lbl ? 3.5 : 2, S.lbl ? null : [6, 6]);
+      dot(mx, my, 15, T.c, '#fff', 3); glyph(T.s, mx, my, 16, '#fff');
+      if(!S.lbl) return;
+      if(!onTrk(m)){
+        text(pad3(m.bm) + '°', mx + (east ? 21 : -21), my, '#dc2626', 23, east ? 'left' : 'right');
+        const atCp = m.atf < 0.05 || m.atf > lg.fl - 0.05;
+        dot(ax, ay, 4.5, '#dc2626');
+        if(!atCp && !used.has(key)){ used.add(key); text(nmLbl(m), ax + (east ? -12 : 12), ay, '#dc2626', 22, east ? 'right' : 'left'); }
+      }else if(!used.has(key)){ used.add(key); text(nmLbl(m), mx + 21, my, '#dc2626', 22); }
+    });
+  }
+  if(chkOn){
+    refs.forEach(r => { const [x, y] = P(r.lat, r.lng); dot(x, y, 16, '#1e3a8a', '#fff', 3); glyph('⌖', x, y, 20, '#fff'); text(rTag(r), x, y + 30, '#1e3a8a', 22, 'center'); });
+    cps.forEach(c => {
+      const [x, y] = P(c.lat, c.lng);
+      g.fillStyle = '#fff'; g.strokeStyle = '#1e3a8a'; g.lineWidth = 3; g.fillRect(x - 13, y - 13, 26, 26); g.strokeRect(x - 13, y - 13, 26, 26);
+      glyph('C' + (c.k + 1), x, y, 12, '#1e3a8a');
+      refs.forEach((r, i) => { const v = chkCalc(r, c); text(`${rTag(r)} ${pad3(v.to)}°/${Math.round(v.dist)} NM`, x - 20, y + (i - (refs.length - 1)/2)*24, '#1e3a8a', 20, 'right'); });
+    });
+  }
+  pts.forEach((p, i) => {
+    const [x, y] = P(p.lat, p.lng), last = i === pts.length - 1;
+    dot(x, y, 17, '#fff', i === 0 ? '#15803d' : last ? '#b91c1c' : '#c026d3', 5);
+    glyph(i === 0 ? 'ต้น' : last ? 'ปลาย' : String(i), x, y, i === 0 || last ? 12 : 15, '#0f172a');
+    text(p.name, x + 25, y, '#0f172a', 25);
+  });
+  // ทิศเหนือ + มาตราส่วน
+  text('N ▲', W - 24, 34, '#0f172a', 26, 'right');
+  const mpp = 40075016.686*Math.cos(rad(map.unproject(o.add([W/2, H/2]), z).lat))/2**(z + 8);
+  const nm = [1, 2, 5, 10, 20, 50].find(v => 1852*v/mpp >= 140) || 50, len = 1852*nm/mpp;
+  line([[30, H - 40], [30 + len, H - 40]], '#0f172a', 5); text(nm + ' NM', 30 + len/2, H - 62, '#0f172a', 20, 'center');
+  g.font = F(15, 400); g.textAlign = 'right'; g.fillStyle = '#334155'; g.fillText('© OpenStreetMap contributors / Esri / OpenTopoMap', W - 12, H - 14);
+  return {cv, fail, total};
+}
+function reportDom(mapUrl, fail){
+  const tas = S.tas || 0, legs = V ? V.legs : mkLegs(), total = legs.reduce((s, lg) => s + lg.len, 0);
+  const th = a => `<tr>${a.map(x => `<th>${x}</th>`).join('')}</tr>`;
+  let h = `<style>#rep{position:absolute;left:0;top:0;width:794px;background:#fff;color:#0f172a;font:14px/1.45 'IBM Plex Sans Thai',sans-serif;z-index:9999}
+    #rep .rb{padding:8px 4px}#rep h1{font-size:24px;margin:0;line-height:1.2}#rep h3{font-size:16px;margin:0 0 6px}
+    #rep table{width:100%;border-collapse:collapse;font-size:12.5px}#rep th{background:#f1f5f9;text-align:left;padding:5px 6px;border:1px solid #cbd5e1;font-weight:600}
+    #rep td{padding:4px 6px;border:1px solid #cbd5e1;vertical-align:top}#rep small{color:#475569;font-size:11.5px}#rep .m{color:#475569;font-size:12px;margin-top:4px}</style>`;
+  h += `<div class="rb"><h1>${esc(pts[0].name)} → ${esc(pts[pts.length - 1].name)}</h1>
+    <div class="m">${esc(new Date().toLocaleDateString('th-TH', {day:'numeric', month:'long', year:'numeric'}))} • ${f1(total)} NM${tas ? ` • ${fmtMin(total/tas*60)} ชม.:นาที ที่ ${tas} kt` : ''} • แนวกว้าง ±${S.w} NM</div>
+    <table style="margin-top:8px">${th(['ขา', 'MC', 'TC', 'ระยะ', 'สะสม', 'เวลา', 'พื้นสูงสุด'])}${legs.map(lg => `<tr><td>${esc(pts[lg.i].name)} → ${esc(pts[lg.i + 1].name)}</td><td><b>${pad3(lg.mc)}°</b></td><td>${pad3(lg.tc)}°</td><td>${f1(lg.len)} NM</td><td>${f1(lg.cum + lg.len)} NM</td><td>${tas ? fmtMin(lg.len/tas*60) : '–'}</td><td>${V && V.legMax[lg.i] != null ? ft(V.legMax[lg.i]).toLocaleString() + ' ft' : '–'}</td></tr>`).join('')}</table></div>`;
+  h += `<div class="rb"><img src="${mapUrl}" style="width:100%;display:block;border:1px solid #cbd5e1">
+    <div class="m">ตัวเลขแดง: ระยะจาก CP / จากต้นทาง (NM) และมุมแม่เหล็กจาก track${S.chk && refs.length ? ' • ตัวเลขน้ำเงิน: มุม (°M) / ระยะ จากจุดเช็คไปสนามบิน' : ''}${fail ? ' • ภาพพื้นหลังบางส่วนโหลดไม่ได้' : ''}</div></div>`;
+  if(V) legs.forEach(lg => {
+    const rows = V.marks.filter(m => m.leg === lg.i);
+    for(let k = 0; k < Math.max(1, rows.length); k += 15){
+      h += `<div class="rb"><h3>Ground mark • ${esc(pts[lg.i].name)} → ${esc(pts[lg.i + 1].name)} • MC ${pad3(lg.mc)}°${k ? ' (ต่อ)' : ''}</h3>
+        <table>${th(['จาก CP', 'จากต้นทาง', 'Ground mark', 'ห่างจาก track', 'มุม (°M)', 'ข้อมูล'])}${rows.slice(k, k + 15).map(m => `<tr>
+          <td><b>${cpTxt(m)}</b></td><td><b>${fromTxt(m)}</b>${tas ? `<br><small>${fmtMin(m.from0/tas*60)}</small>` : ''}</td>
+          <td><b>${esc(label(m))}</b><br><small>${esc(TYPES[m.k].t)}</small></td><td>${dTxt(m)}</td><td><b>${esc(angMain(m))}</b></td><td>${esc(detail(m))}</td></tr>`).join('') || '<tr><td colspan="6">ไม่พบ Ground mark ในแนวนี้</td></tr>'}</table></div>`;
+    }
+  });
+  if(S.chk && refs.length){
+    const cps = chkPts(chkNum());
+    refs.forEach(r => {
+      h += `<div class="rb"><h3>เช็คกับ ${esc(rTag(r))}${r.code ? ' ' + esc(r.name) : ''} (สมมติเครื่องอยู่ที่จุดเช็ค)</h3>
+        <table>${th(['จุดเช็ค', 'จาก CP', 'จากต้นทาง', `มุมไป ${esc(rTag(r))} (°M)`, `ระยะไป ${esc(rTag(r))}`])}${cps.map(c => { const v = chkCalc(r, c); return `<tr>
+          <td><b>C${c.k + 1}</b> ${c.tag ? `<small>${c.tag}</small>` : ''}</td><td>${f1(c.fcp)} NM <small>จาก ${esc(pts[c.leg]?.name)}</small></td>
+          <td>${f1(c.d)} NM</td><td><b>${pad3(v.to)}°</b></td><td><b>${f1(v.dist)} NM</b></td></tr>`; }).join('')}</table></div>`;
+    });
+  }
+  h += `<div class="rb m">แผนที่ © OpenStreetMap contributors / Esri / OpenTopoMap • ความสูงพื้น Copernicus DEM (Open-Meteo) • จุดสังเกตจาก OpenStreetMap • ใช้ประกอบการวางแผน ตรวจกับแผนที่การบินเสมอ</div>`;
+  const d = document.createElement('div'); d.id = 'rep'; d.innerHTML = h; return d;
+}
+let pdfBlob = null, pdfName = '';
+async function makePdf(){
+  if(pts.length < 2) return status('ต้องมีเส้นทางอย่างน้อย 2 จุดก่อนสร้าง PDF', true);
+  $('xPdf').disabled = true; $('xPdfGo').hidden = true;
+  const wait = document.createElement('div'); wait.id = 'pdfWait'; wait.textContent = 'กำลังสร้าง PDF…'; document.body.appendChild(wait);
+  const say = t => { wait.textContent = t; };
+  let rep = null;
+  try{
+    say('กำลังโหลดตัวสร้าง PDF…');
+    await Promise.all(LIBS.map(loadJs));
+    try{ await document.fonts.ready; }catch{}
+    say('กำลังวาดแผนที่…');
+    const {cv, fail, total} = await renderMapCanvas(1600);
+    window.scrollTo(0, 0);
+    rep = reportDom(cv.toDataURL('image/jpeg', 0.88), fail);
+    document.body.appendChild(rep);
+    await new Promise(r => setTimeout(r, 120));
+    const pdf = new window.jspdf.jsPDF({unit:'mm', format:'a4'});
+    const M = 10, CW = 190, BOT = 297 - M;
+    let y = M;
+    const blocks = [...rep.querySelectorAll('.rb')];
+    for(let i = 0; i < blocks.length; i++){
+      say(`กำลังสร้าง PDF… ${i + 1}/${blocks.length}`);
+      const c = await html2canvas(blocks[i], {scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: 1000});
+      const bh = c.height*CW/c.width;
+      if(y + bh > BOT && y > M){ pdf.addPage(); y = M; }
+      pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', M, y, CW, Math.min(bh, BOT - M));
+      y += bh + 3;
+    }
+    pdfBlob = pdf.output('blob');
+    pdfName = `route-${stamp()}.pdf`;
+    $('xPdfGo').hidden = false;
+    status(`สร้าง PDF แล้ว (${pdf.getNumberOfPages()} หน้า) กดปุ่มสีเขียว "เปิด / แชร์ PDF"` + (fail ? ` • ภาพแผนที่พื้นหลังโหลดไม่ครบ ${fail}/${total} ช่อง ลองเลือกแผนที่ละเอียด (OSM) แล้วสร้างใหม่` : ''));
+    $('xPdfGo').scrollIntoView({behavior:'smooth', block:'center'});
+  }catch(e){
+    status('สร้าง PDF ไม่สำเร็จ: ' + e.message, true);
+  }
+  rep?.remove(); wait.remove();
+  $('xPdf').disabled = false;
+}
+$('xPdf').addEventListener('click', makePdf);
+$('xPdfGo').addEventListener('click', () => { if(pdfBlob) share(pdfName, pdfBlob, 'application/pdf'); });
 
 // ===== เริ่มต้น =====
 loadRes(); if(RES) mode = 'view';
