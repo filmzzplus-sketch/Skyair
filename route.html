@@ -31,7 +31,7 @@ header.top h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1;font-weigh
 header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
 </style>
 <header class="top">
-  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v11 • ลากจุดเช็คได้</small></h1>
+  <h1>เส้นทางและ Ground mark <small style="font-size:13px;font-weight:600;opacity:.7;vertical-align:middle">v12 • ขีดระยะ</small></h1>
   <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track เทียบทิศเหนือแม่เหล็ก</p>
 </header>
 
@@ -95,6 +95,8 @@ body.locked #qRes [data-add]{display:none}
 .leaflet-popup-content{font:14px/1.45 'IBM Plex Sans Thai',sans-serif}
 .leaflet-tooltip.lbl{background:transparent;border:0;box-shadow:none;padding:0;color:#dc2626;font:700 15px 'IBM Plex Sans Thai',sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff,0 0 1px #fff}
 .leaflet-tooltip.lbl::before{display:none}
+.leaflet-tooltip.lbl.tk{font-size:14px}.leaflet-tooltip.lbl.tk.o{color:#c026d3}.leaflet-tooltip.lbl.tk.d{color:#0f766e}
+.tick{display:block;width:18px;height:4px;border-radius:2px;box-shadow:0 0 0 1px #fff}
 </style>
 <main>
   <section id="mapCol">
@@ -146,6 +148,11 @@ body.locked #qRes [data-add]{display:none}
       <label>ความกว้างจาก track (± NM)<input id="w" type="number" inputmode="decimal" min="0.5" step="0.5"></label>
       <label>TAS (kt)<input id="tas" type="number" inputmode="decimal"></label>
       <label>Var (คำนวณอัตโนมัติ)<input id="vrOut" readonly tabindex="-1" value="—"></label>
+    </div>
+    <div class="chips">
+      <label><input type="checkbox" id="tickO"> <b style="color:#c026d3">ระยะจากต้นทาง</b></label>
+      <label><input type="checkbox" id="tickD"> <b style="color:#0f766e">ระยะถึงปลายทาง</b></label>
+      <label>ทุก <input id="tickS" type="number" inputmode="decimal" min="1" step="1" style="width:64px;min-height:34px;padding:2px 8px"> NM</label>
     </div>
     <div class="chips" id="types"></div>
     <div class="chips"><label><input type="checkbox" id="lbl"> แสดงเส้นแดง ระยะ และมุมบนแผนที่</label></div>
@@ -282,7 +289,7 @@ const TYPES = {
 };
 const TOG = [['peak','ภูเขา'],['apt','สนามบิน / ฮ.'],['road','ถนนสายหลัก'],['road2','ถนนสายรอง'],['rail','ทางรถไฟ'],['river','แม่น้ำ'],['water','อ่าง / บึง'],['town','ตัวเมือง']];
 
-const S = Object.assign({w:5, tas:90, base:'', lbl:true, chk:false, chkN:5}, LS.get('ska_set', {}));
+const S = Object.assign({w:5, tas:90, base:'', lbl:true, chk:false, chkN:5, tickO:true, tickD:true, tick:5}, LS.get('ska_set', {}));
 S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true, river:true, water:true, town:true}, S.types || {});
 const saveS = () => LS.set('ska_set', S);
 let pts = LS.get('ska_pts', []);
@@ -368,6 +375,35 @@ function nextCpName(){
   let n = 0; pts.forEach(p => { const m = /^CP\s*(\d+)$/i.exec(p.name); if(m) n = Math.max(n, +m[1]); });
   return 'CP' + (n + 1);
 }
+// ขีดบอกระยะบนเส้นชมพู: ทุก N NM จากต้นทาง (ชมพู, ฝั่งซ้ายของ track) และถึงปลายทาง (เขียว, ฝั่งขวา)
+const nf = v => Number.isInteger(v) ? String(v) : v.toFixed(1);
+function routeTicks(){
+  const legs = mkLegs(); if(!legs.length) return [];
+  const total = legs.reduce((s, lg) => s + lg.len, 0), st = Math.max(0.5, +S.tick || 5), out = [];
+  const add = (d, kind, n) => {
+    const lg = legs.find(l => d <= l.cum + l.len + 1e-6) || legs[legs.length - 1];
+    const p = lg.pt(Math.min(lg.len, Math.max(0, d - lg.cum))/lg.sc, 0);
+    out.push({kind, n, lat: p.lat, lng: p.lng, tc: lg.tc});
+  };
+  if(S.tickO) for(let k = 1; k*st < total - 0.3 && k < 400; k++) add(k*st, 'o', k*st);
+  if(S.tickD) for(let k = 1; k*st < total - 0.3 && k < 400; k++) add(total - k*st, 'd', k*st);
+  return out;
+}
+const tickLayer = L.layerGroup().addTo(map);
+function drawTicks(){
+  tickLayer.clearLayers();
+  routeTicks().forEach(t => {
+    const a = rad(t.tc), s = t.kind === 'o' ? -1 : 1, vx = s*Math.cos(a), vy = s*Math.sin(a);   // ด้านซ้าย/ขวาของ track บนจอ
+    const dir = Math.abs(vx) >= Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : (vy < 0 ? 'top' : 'bottom');
+    const off = {left: [-9, 0], right: [9, 0], top: [0, -5], bottom: [0, 5]}[dir];
+    tickLayer.addLayer(L.marker([t.lat, t.lng], {interactive: false,
+      icon: L.divIcon({className:'', html:`<span class="tick" style="background:${t.kind === 'o' ? '#c026d3' : '#0f766e'};transform:rotate(${t.tc.toFixed(1)}deg)"></span>`, iconSize:[18,4], iconAnchor:[9,2]})})
+      .bindTooltip(nf(t.n), {permanent: true, direction: dir, offset: off, className: 'lbl tk ' + t.kind}));
+  });
+}
+['tickO', 'tickD'].forEach(k => { $(k).checked = !!S[k]; $(k).addEventListener('change', () => { S[k] = $(k).checked; saveS(); drawTicks(); }); });
+$('tickS').value = S.tick;
+$('tickS').addEventListener('change', () => { S.tick = Math.max(0.5, +$('tickS').value || 5); $('tickS').value = S.tick; saveS(); drawTicks(); });
 function drawRoute(){
   const ll = pts.map(p => [p.lat, p.lng]);
   routeLine.setLatLngs(ll); hitLine.setLatLngs(ll);
@@ -380,6 +416,7 @@ function drawRoute(){
     m.on('dragend', () => { const q = m.getLatLng(); pts[i].lat = q.lat; pts[i].lng = q.lng; changed(); });
     return m;
   });
+  drawTicks();
   corLayer.clearLayers();
   const W = S.w;
   if(W > 0 && pts.length > 1){
@@ -1164,6 +1201,11 @@ async function renderMapCanvas(W){
   const chkOn = S.chk && refs.length, cps = chkOn ? chkPts(chkNum()) : [];
   if(chkOn) refs.forEach(r => cps.forEach(c => line([P(c.lat, c.lng), P(r.lat, r.lng)], 'rgba(30,58,138,.75)', 2, [5, 10])));
   line(pts.map(p => P(p.lat, p.lng)), '#c026d3', 6);
+  routeTicks().forEach(t => {
+    const [x, y] = P(t.lat, t.lng), a = rad(t.tc), px = Math.cos(a), py = Math.sin(a), s = t.kind === 'o' ? -1 : 1, col = t.kind === 'o' ? '#c026d3' : '#0f766e';
+    line([[x - px*11, y - py*11], [x + px*11, y + py*11]], col, 4);
+    text(nf(t.n), x + s*px*30, y + s*py*30, col, 21, 'center');
+  });
   if(V){
     const used = new Set();
     V.marks.forEach(m => {
@@ -1213,7 +1255,7 @@ function reportDom(mapUrl, fail){
     <div class="m">${esc(new Date().toLocaleDateString('th-TH', {day:'numeric', month:'long', year:'numeric'}))} • ${f1(total)} NM${tas ? ` • ${fmtMin(total/tas*60)} ชม.:นาที ที่ ${tas} kt` : ''} • แนวกว้าง ±${S.w} NM</div>
     <table style="margin-top:8px">${th(['ขา', 'MC', 'TC', 'ระยะ', 'สะสม', 'เวลา', 'พื้นสูงสุด'])}${legs.map(lg => `<tr><td>${esc(pts[lg.i].name)} → ${esc(pts[lg.i + 1].name)}</td><td><b>${pad3(lg.mc)}°</b></td><td>${pad3(lg.tc)}°</td><td>${f1(lg.len)} NM</td><td>${f1(lg.cum + lg.len)} NM</td><td>${tas ? fmtMin(lg.len/tas*60) : '–'}</td><td>${V && V.legMax[lg.i] != null ? ft(V.legMax[lg.i]).toLocaleString() + ' ft' : '–'}</td></tr>`).join('')}</table></div>`;
   h += `<div class="rb"><img src="${mapUrl}" style="width:100%;display:block;border:1px solid #cbd5e1">
-    <div class="m">ตัวเลขแดง: ระยะจาก CP / จากต้นทาง (NM) และมุมแม่เหล็กจาก track${S.chk && refs.length ? ' • ตัวเลขน้ำเงิน: มุม (°M) / ระยะ จากจุดเช็คไปสนามบิน' : ''}${fail ? ' • ภาพพื้นหลังบางส่วนโหลดไม่ได้' : ''}</div></div>`;
+    <div class="m">${S.tickO || S.tickD ? `ขีดบนเส้นทางทุก ${nf(+S.tick || 5)} NM: ${S.tickO ? 'ชมพู = จากต้นทาง ' : ''}${S.tickD ? 'เขียว = ถึงปลายทาง ' : ''}• ` : ''}ตัวเลขแดง: ระยะจาก CP / จากต้นทาง (NM) และมุมแม่เหล็กจาก track${S.chk && refs.length ? ' • ตัวเลขน้ำเงิน: มุม (°M) / ระยะ จากจุดเช็คไปสนามบิน' : ''}${fail ? ' • ภาพพื้นหลังบางส่วนโหลดไม่ได้' : ''}</div></div>`;
   if(V) legs.forEach(lg => {
     const rows = V.marks.filter(m => m.leg === lg.i);
     for(let k = 0; k < Math.max(1, rows.length); k += 15){
