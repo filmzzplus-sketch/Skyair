@@ -32,7 +32,7 @@ header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
 </style>
 <header class="top">
   <h1>เส้นทางและ Ground mark</h1>
-  <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track</p>
+  <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะจากต้นทาง ระยะห่างจาก track และมุมจาก track เทียบทิศเหนือแม่เหล็ก</p>
 </header>
 
 <style>
@@ -99,7 +99,7 @@ aside h2:first-child{margin-top:0}
     <div class="grid3">
       <label>ความกว้างจาก track (± NM)<input id="w" type="number" inputmode="decimal" min="0.5" step="0.5"></label>
       <label>TAS (kt)<input id="tas" type="number" inputmode="decimal"></label>
-      <label>Var (E+ / W−)<input id="vr" type="number" inputmode="text" step="0.1"></label>
+      <label>Var (คำนวณอัตโนมัติ)<input id="vrOut" readonly tabindex="-1" value="—"></label>
     </div>
     <div class="chips" id="types"></div>
     <button id="go">หา Ground mark ตามเส้นทาง</button>
@@ -179,6 +179,9 @@ tr.terr{background:color-mix(in srgb,var(--amb) 12%,transparent)}
 </section>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>/* magvar 2.2.0 (WMM2025) © Darren Yeates, MIT License */
+var MagVar=(()=>{var f0=Object.create;var O=Object.defineProperty;var D0=Object.getOwnPropertyDescriptor;var g0=Object.getOwnPropertyNames;var y0=Object.getPrototypeOf,d0=Object.prototype.hasOwnProperty;var x=(t,a)=>()=>{try{return a||t((a={exports:{}}).exports,a),a.exports}catch(o){throw a=0,o}},T0=(t,a)=>{for(var o in a)O(t,o,{get:a[o],enumerable:!0})},Z=(t,a,o,e)=>{if(a&&typeof a=="object"||typeof a=="function")for(let c of g0(a))!d0.call(t,c)&&c!==o&&O(t,c,{get:()=>a[c],enumerable:!(e=D0(a,c))||e.enumerable});return t};var C0=(t,a,o)=>(o=t!=null?f0(y0(t)):{},Z(a||!t||!t.__esModule?O(o,"default",{value:t,enumerable:!0}):o,t)),p0=t=>Z(O({},"__esModule",{value:!0}),t);var K=x((j0,k)=>{var U0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[-29351.8,-1410.8,0,0,0,0,0,0,0,0,0,0,0],[-2556.6,2951.1,1649.3,0,0,0,0,0,0,0,0,0,0],[1361,-2404.1,1243.8,453.6,0,0,0,0,0,0,0,0,0],[895,799.5,55.7,-281.1,12.1,0,0,0,0,0,0,0,0],[-233.2,368.9,187.2,-138.7,-142,20.9,0,0,0,0,0,0,0],[64.4,63.8,76.9,-115.7,-40.9,14.9,-60.7,0,0,0,0,0,0],[79.5,-77,-8.8,59.3,15.8,2.5,-11.1,14.2,0,0,0,0,0],[23.2,10.8,-17.5,2,-21.7,16.9,15,-16.8,.9,0,0,0,0],[4.6,7.8,3,-.2,-2.5,-13.1,2.4,8.6,-8.7,-12.9,0,0,0],[-1.3,-6.4,.2,2,-1,-.6,-.9,1.5,.9,-2.7,-3.9,0,0],[2.9,-1.5,-2.5,2.4,-.6,-.1,-.6,-.1,1.1,-1,-.2,2.6,0],[-2,-.2,.3,1.2,-1.3,.6,.6,.5,-.1,-.4,-.2,-1.3,-.7]],b0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[0,4545.4,0,0,0,0,0,0,0,0,0,0,0],[0,-3133.6,-815.1,0,0,0,0,0,0,0,0,0,0],[0,-56.6,237.5,-549.5,0,0,0,0,0,0,0,0,0],[0,278.6,-133.9,212,-375.6,0,0,0,0,0,0,0,0],[0,45.4,220.2,-122.9,43,106.1,0,0,0,0,0,0,0],[0,-18.4,16.8,48.8,-59.8,10.9,72.7,0,0,0,0,0,0],[0,-48.9,-14.4,-1,23.4,-7.4,-25.1,-2.3,0,0,0,0,0],[0,7.1,-12.6,11.4,-9.7,12.7,.7,-5.2,3.9,0,0,0,0],[0,-24.8,12.2,8.3,-3.3,-5.2,7.2,-.6,.8,10,0,0,0],[0,3.3,0,2.4,5.3,-9.1,.4,-4.2,-3.8,.9,-9.1,0,0],[0,0,2.9,-.6,.2,.5,-.3,-1.2,-1.7,-2.9,-1.8,-2.3,0],[0,-1.3,.7,1,-1.4,0,.6,-.1,.8,.1,-1,.1,.2]],A0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[12,9.7,0,0,0,0,0,0,0,0,0,0,0],[-11.6,-5.2,-8,0,0,0,0,0,0,0,0,0,0],[-1.3,-4.2,.4,-15.6,0,0,0,0,0,0,0,0,0],[-1.6,-2.4,-6,5.6,-7,0,0,0,0,0,0,0,0],[.6,1.4,0,.6,2.2,.9,0,0,0,0,0,0,0],[-.2,-.4,.9,1.2,-.9,.3,.9,0,0,0,0,0,0],[-0,-.1,-.1,.5,-.1,-.8,-.8,.8,0,0,0,0,0],[-.1,.2,0,.5,-.1,.3,.2,-0,.2,0,0,0,0],[-0,-.1,.1,.3,-.3,0,.3,-.1,.1,-.1,0,0,0],[.1,0,.1,.1,-0,-.3,0,-.1,-.1,-0,-0,0,0],[0,-0,0,0,0,-.1,0,-0,-.1,-.1,-.1,-.1,0],[0,0,-0,-0,-0,-0,.1,-0,0,0,-.1,-0,-.1]],O0=[[0,0,0,0,0,0,0,0,0,0,0,0,0],[0,-21.5,0,0,0,0,0,0,0,0,0,0,0],[0,-27.7,-12.1,0,0,0,0,0,0,0,0,0,0],[0,4,-.3,-4.1,0,0,0,0,0,0,0,0,0],[0,-1.1,4.1,1.6,-4.4,0,0,0,0,0,0,0,0],[0,-.5,2.2,.4,1.7,1.9,0,0,0,0,0,0,0],[0,.3,-1.6,-.4,.9,.7,.9,0,0,0,0,0,0],[0,.6,.5,-.8,0,-1,.6,-.2,0,0,0,0,0],[0,-.2,.5,-.4,.4,-.5,-.6,.3,.2,0,0,0,0],[0,-.3,.3,-.3,.3,.2,-.1,-.2,.4,.1,0,0,0],[0,0,-0,-.2,.1,-.1,.1,0,-.1,.2,-0,0,0],[0,-0,.1,-0,.1,-0,-0,.1,-0,0,0,0,0],[0,-0,0,-.1,.1,-0,-0,-0,0,-0,-0,0,-.1]],_0=2460677;k.exports={gnmWmm:U0,hnmWmm:b0,gtnmWmm:A0,htnmWmm:O0,julianDaysCOF:_0,MODEL_EPOCH:2025,MODEL_VALID_UNTIL:2030}});var t0=x((G0,Q)=>{var E0=.017453292519943295,L0=57.29577951308232,P0=(t,a)=>{let o=10**a;return Math.round(t*o)/o},x0=(t,a,o)=>Date.UTC(t,a,o)/864e5+24405875e-1,W=(t=new Date)=>{let a=t.getUTCFullYear(),o=Date.UTC(a,0,1),e=Date.UTC(a+1,0,1),c=Date.UTC(a,t.getUTCMonth(),t.getUTCDate(),t.getUTCHours(),t.getUTCMinutes(),t.getUTCSeconds(),t.getUTCMilliseconds());return a+(c-o)/(e-o)},W0=t=>{if(t==null)return W(new Date);if(t instanceof Date)return W(t);if(typeof t=="number"&&Number.isFinite(t))return t;throw new TypeError("when must be a decimal year number or Date")},F0=(t,a)=>Array.from({length:t},()=>Array(a).fill(0));Q.exports={deg2rad:t=>t*E0,rad2deg:t=>t*L0,roundToDecimalPlace:P0,gregorianToJulian:x0,dateToDecimalYear:W,resolveDecimalYear:W0,zeroArray2D:F0}});var c0=x((J0,s0)=>{var{gnmWmm:q0,gtnmWmm:v0,hnmWmm:I0,htnmWmm:N0,julianDaysCOF:V0,MODEL_EPOCH:y,MODEL_VALID_UNTIL:v}=K(),{deg2rad:n0,rad2deg:o0,zeroArray2D:d,roundToDecimalPlace:f,resolveDecimalYear:r0}=t0(),u=12,l=u+1,m={a:6378.137,b:6356.7523142,r0:6371.2},i=d(l,l),M=d(l,l),I=d(l,l),N=d(l,l),F=new Array(l).fill(0),q=new Array(l).fill(0),V=new Array(l).fill(0),D=d(l,l).map(t=>t.map(()=>[0,0]));for(let t=2;t<=u;t++)V[t]=Math.sqrt((2*t-1)/(2*t));for(let t=0;t<=u;t++){let a=t*t;for(let o=Math.max(t+1,2);o<=u;o++)D[t][o][0]=Math.sqrt((o-1)*(o-1)-a),D[t][o][1]=1/Math.sqrt(o*o-a)}var a0=Number.NaN,e0=!1,w0=t=>{!e0&&(t<y||t>=v)&&(e0=!0,console.warn(`magvar: decimal year ${t} is outside the WMM ${y}-${v} validity period; results may be inaccurate.`))},R0=t=>{if(t===a0)return;a0=t;let a=t-y;for(let o=1;o<=u;o++)for(let e=0;e<=o;e++)I[o][e]=q0[o][e]+a*v0[o][e],N[o][e]=I0[o][e]+a*N0[o][e]},w=(t,a,o,e=0)=>{w0(t),R0(t);let c=n0(a),z=n0(o),T=Math.sin(c),S=Math.cos(c),_=Math.sqrt(m.a**2*S**2+m.b**2*T**2),E=Math.atan2(S*(e*_+m.a**2),T*(e*_+m.b**2)),i0=Math.sqrt(e**2+2*e*_+(m.a**4-(m.a**4-m.b**4)*T**2)/(m.a**2-(m.a**2-m.b**2)*T**2)),g=Math.cos(E),h=Math.sin(E),m0=1/(h+(h===0?1e-8:0));i[0][0]=1,i[1][1]=h,M[0][0]=0,M[1][1]=g,i[1][0]=g,M[1][0]=-h;for(let n=2;n<=u;n++)i[n][n]=i[n-1][n-1]*h*V[n],M[n][n]=(M[n-1][n-1]*h+i[n-1][n-1]*g)*V[n];for(let n=0;n<=u;n++)for(let r=Math.max(n+1,2);r<=u;r++)i[r][n]=(i[r-1][n]*g*(2*r-1)-i[r-2][n]*D[n][r][0])*D[n][r][1],M[r][n]=((M[r-1][n]*g-i[r-1][n]*h)*(2*r-1)-M[r-2][n]*D[n][r][0])*D[n][r][1];for(let n=0;n<=u;n++)F[n]=Math.sin(n*z),q[n]=Math.cos(n*z);let L=0,P=0,B=0,H=m.r0/i0,C=H**2;for(let n=1;n<=u;n++){let r=0,J=0,X=0;for(let s=0;s<=n;s++){let Y=I[n][s]*q[s]+N[n][s]*F[s];r+=Y*i[n][s],J+=Y*M[n][s],X+=s*(I[n][s]*F[s]-N[n][s]*q[s])*i[n][s]}C*=H,L+=(n+1)*r*C,P-=J*C,B+=X*C*m0}let $=E-(Math.PI/2-c),j=Math.sin($),G=Math.cos($),p=-P*G-L*j,U=B,b=P*j-L*G,A=Math.hypot(p,U),u0=Math.hypot(A,b),M0=p!==0||U!==0?o0(Math.atan2(U,p)):0,h0=A!==0||b!==0?o0(Math.atan2(b,A)):0;return{declination:f(M0,2),inclination:f(h0,2),x:f(p,1),y:f(U,1),z:f(b,1),h:f(A,1),f:f(u0,1),decimalYear:t}},R=(t,a,o,e=0)=>w(t,a,o,e).declination,z0=(t,a,o,e=0)=>{let c=y+(t-V0)/365.25;return R(c,a,o,e)},S0=(t,a,o=0,e)=>R(r0(e),t,a,o),B0=(t,a,o=0,e)=>w(r0(e),t,a,o);s0.exports={magvar:S0,magneticField:B0,calculateMagVar:z0,calculateMagVarForDecimalYear:R,calculateMagneticField:w,MODEL_EPOCH:y,MODEL_VALID_UNTIL:v}});var H0={};T0(H0,{magvar:()=>l0.magvar});var l0=C0(c0());return p0(H0);})();
+</script>
 <script>
 {
 // ===== ยูทิลิตี้ =====
@@ -206,6 +209,10 @@ function brg(a, b){
   return norm(deg(Math.atan2(y, x)));
 }
 
+// มุมแม่เหล็ก: ค่า Var จาก World Magnetic Model 2025 (ไลบรารี magvar, MIT) บวก = ตะวันออก
+const VAR = (lat, lng) => { try{ return MagVar.magvar(lat, lng, 0, new Date()); }catch{ return 0; } };
+const varTxt = v => `${Math.abs(v).toFixed(1)}°${v >= 0 ? 'E' : 'W'}`;
+
 const TYPES = {
   peak:  {t:'ภูเขา / ยอดเขา', c:'#92400e', s:'▲'},
   apt:   {t:'สนามบิน', c:'#1d4ed8', s:'✈'},
@@ -218,7 +225,7 @@ const TYPES = {
 };
 const TOG = [['peak','ภูเขา'],['apt','สนามบิน / ฮ.'],['road','ถนนสายหลัก'],['road2','ถนนสายรอง'],['rail','ทางรถไฟ'],['river','แม่น้ำ'],['water','อ่าง / บึง'],['town','ตัวเมือง']];
 
-const S = Object.assign({w:5, tas:90, vr:0, base:''}, LS.get('ska_set', {}));
+const S = Object.assign({w:5, tas:90, base:''}, LS.get('ska_set', {}));
 S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true, river:true, water:true, town:true}, S.types || {});
 const saveS = () => LS.set('ska_set', S);
 let pts = LS.get('ska_pts', []);
@@ -252,6 +259,7 @@ function mkLeg(a, b, i){
   const B = xy(b), fl = Math.hypot(B.x, B.y) || 1e-9, ux = B.x/fl, uy = B.y/fl;
   const lg = {i, a, b, tc: brg(a, b), len: dist(a, b), fl, ux, uy};
   lg.sc = lg.len/fl || 1;
+  lg.vr = VAR((a.lat + b.lat)/2, (a.lng + b.lng)/2); lg.mc = norm(lg.tc - lg.vr);
   // at = ระยะตามแนว, xt = ห่างจาก track (+ = ขวา)
   lg.proj = p => { const q = xy(p); return {at: q.x*ux + q.y*uy, xt: uy*q.x - ux*q.y}; };
   lg.pt = (at, xt) => { const x = at*ux + xt*uy, y = at*uy - xt*ux; return {lat: a.lat + y/60, lng: a.lng + x/(60*c)}; };
@@ -285,7 +293,8 @@ function mark(k, lg, at, xt, p, info){
   // จุดบน track ที่ใกล้ Ground mark ที่สุด → ระยะสะสมจากต้นทาง, ระยะสั้นสุด, มุมจาก track ไปหาจุดนั้น
   const ac = Math.max(0, Math.min(lg.fl, at)), q = lg.pt(ac, 0), d = dist(q, p);
   const bq = d < 0.05 ? null : brg(q, p), rel = bq == null ? 0 : n180(bq - lg.tc);
-  return Object.assign({k, leg: lg.i, atf: ac, from0: lg.cum + ac*lg.sc, d, bq, rel, lat: p.lat, lng: p.lng}, info);
+  const vr = VAR(q.lat, q.lng), bm = bq == null ? null : norm(bq - vr);
+  return Object.assign({k, leg: lg.i, atf: ac, from0: lg.cum + ac*lg.sc, d, bq, bm, vr, rel, lat: p.lat, lng: p.lng}, info);
 }
 
 // ===== วาดเส้นทาง =====
@@ -325,11 +334,16 @@ function renderList(){
       <input class="pname" data-i="${i}" value="${esc(p.name)}" aria-label="ชื่อจุด">
       <span class="ll">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span>
       <span class="acts"><button data-up="${i}" aria-label="เลื่อนขึ้น">↑</button><button data-dn="${i}" aria-label="เลื่อนลง">↓</button><button data-rm="${i}" aria-label="ลบจุด">✕</button></span></li>`;
-    if(legs[i]) h += `<li class="legi">TC ${pad3(legs[i].tc)}° • ${f1(legs[i].len)} NM • สะสม ${f1(legs[i].cum + legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
+    if(legs[i]) h += `<li class="legi">MC ${pad3(legs[i].mc)}° • ${f1(legs[i].len)} NM • สะสม ${f1(legs[i].cum + legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
   });
   $('plist').innerHTML = h || '<li class="empty mute">ยังไม่มีจุด — แตะบนแผนที่ หรือค้นหาด้านบน</li>';
 }
-function changed(){ LS.set('ska_pts', pts); RES = null; drawRoute(); renderList(); renderResults(); }
+function showVar(){
+  if(!pts.length){ $('vrOut').value = '—'; return; }
+  const c = pts[Math.floor((pts.length - 1)/2)];
+  $('vrOut').value = varTxt(VAR(c.lat, c.lng)) + ' (WMM2025)';
+}
+function changed(){ LS.set('ska_pts', pts); RES = null; drawRoute(); renderList(); renderResults(); showVar(); }
 function fitAll(){
   if(pts.length === 1) map.setView([pts[0].lat, pts[0].lng], 11);
   else if(pts.length > 1) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), {padding:[40,40]});
@@ -396,10 +410,9 @@ $('qRes').addEventListener('click', e => {
 });
 
 // ===== ตั้งค่า =====
-$('w').value = S.w; $('tas').value = S.tas; $('vr').value = S.vr;
+$('w').value = S.w; $('tas').value = S.tas;
 $('w').addEventListener('change', () => { S.w = Math.max(0.5, +$('w').value || 5); $('w').value = S.w; saveS(); RES = null; drawRoute(); renderResults(); });
 $('tas').addEventListener('change', () => { S.tas = Math.max(0, +$('tas').value || 0); saveS(); renderList(); renderResults(); });
-$('vr').addEventListener('change', () => { S.vr = +$('vr').value || 0; saveS(); renderResults(); });
 $('types').innerHTML = TOG.map(([k, t]) => `<label><input type="checkbox" data-k="${k}" ${S.types[k] ? 'checked' : ''}> ${t}</label>`).join('');
 $('types').addEventListener('change', e => { S.types[e.target.dataset.k] = e.target.checked; saveS(); });
 
@@ -588,8 +601,8 @@ const sideOf = m => m.rel > 0 ? 'ขวา' : 'ซ้าย';
 const fromTxt = m => f1(m.from0) + ' NM';
 const dTxt = m => onTrk(m) ? 'บนเส้น track' : `${f1(m.d)} NM ${sideOf(m)}`;
 // มุม = ทิศจากจุดใกล้สุดบน track ไปหา Ground mark (°T / °M) และมุมเทียบกับแนว track
-const angMain = m => m.ang != null ? `ตัด track ${Math.round(m.ang)}°` : onTrk(m) ? '—' : `${pad3(m.bq)}°T` + (S.vr ? ` / ${pad3(m.bq - S.vr)}°M` : '');
-const angSub = m => m.ang != null || onTrk(m) ? '' : `${Math.round(Math.abs(m.rel))}° ${sideOf(m)}ของ track`;
+const angMain = m => m.ang != null ? `ตัด track ${Math.round(m.ang)}°` : onTrk(m) ? '—' : `${pad3(m.bm)}°M`;
+const angSub = m => m.ang != null || onTrk(m) ? '' : `${Math.round(Math.abs(m.rel))}° ${sideOf(m)}ของ track • ${pad3(m.bq)}°T`;
 const angTxt = m => [angMain(m), angSub(m)].filter(Boolean).join(' • ');
 
 function drawMarks(){
@@ -620,8 +633,8 @@ function renderResults(){
     const tm = rows.find(o => o.m.k === 'terr');
     return `<article class="leg"><header>
       <h3>${esc(pts[lg.i]?.name ?? lg.a.name)} <span>→</span> ${esc(pts[lg.i + 1]?.name ?? lg.b.name)}</h3>
-      <p class="meta"><b>TC ${pad3(lg.tc)}°</b>${S.vr ? ` • <b>MC ${pad3(lg.tc - S.vr)}°</b>` : ''} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm ? ` • พื้นสูงสุด ${ft(tm.m.ele).toLocaleString()} ft` : ''}</p></header>
-      <div class="scroll"><table class="stack"><thead><tr><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track</th><th>ข้อมูล</th></tr></thead><tbody>
+      <p class="meta"><b>MC ${pad3(lg.mc)}°</b> • TC ${pad3(lg.tc)}° • Var ${varTxt(lg.vr)} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm ? ` • พื้นสูงสุด ${ft(tm.m.ele).toLocaleString()} ft` : ''}</p></header>
+      <div class="scroll"><table class="stack"><thead><tr><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track (°M)</th><th>ข้อมูล</th></tr></thead><tbody>
       ${rows.map(({m, i}) => `<tr data-m="${i}" class="${m.k}">
         <td data-l="จากต้นทาง"><b>${fromTxt(m)}</b>${tas ? `<small>${fmtMin(m.from0/tas*60)} ชม.:นาที</small>` : ''}</td>
         <td data-l="Ground mark"><span class="ic" style="--c:${TYPES[m.k].c}">${TYPES[m.k].s}</span><b>${esc(label(m))}</b><small>${esc(TYPES[m.k].t)}</small></td>
@@ -737,12 +750,12 @@ function rowsFor(){
 }
 $('xCsv').addEventListener('click', () => {
   if(!need()) return;
-  const head = ['ขา', 'TC', 'ระยะจากต้นทาง (NM)', 'เวลาจากต้นทาง', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน',
-    'มุมจาก track (°T)', 'มุมจาก track (°M)', 'มุมเทียบแนว track (°)', 'มุมตัด track (°)', 'ข้อมูล', 'Lat', 'Lon'];
+  const head = ['ขา', 'MC', 'ระยะจากต้นทาง (NM)', 'เวลาจากต้นทาง', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน',
+    'มุมจาก track (°M)', 'มุมจาก track (°T)', 'มุมเทียบแนว track (°)', 'มุมตัด track (°)', 'ข้อมูล', 'Lat', 'Lon'];
   const rows = rowsFor().map(({leg, m}) => {
     const off = !onTrk(m) && m.ang == null;
-    return [leg, pad3(RES.legs[m.leg].tc), f1(m.from0), S.tas ? fmtMin(m.from0/S.tas*60) : '', TYPES[m.k].t, label(m),
-      f1(m.d), onTrk(m) ? 'บนเส้น' : sideOf(m), off ? pad3(m.bq) : '', off ? pad3(m.bq - (S.vr || 0)) : '',
+    return [leg, pad3(RES.legs[m.leg].mc), f1(m.from0), S.tas ? fmtMin(m.from0/S.tas*60) : '', TYPES[m.k].t, label(m),
+      f1(m.d), onTrk(m) ? 'บนเส้น' : sideOf(m), off ? pad3(m.bm) : '', off ? pad3(m.bq) : '',
       off ? Math.round(Math.abs(m.rel)) + ' ' + sideOf(m) : '', m.ang != null ? Math.round(m.ang) : '', detail(m), m.lat.toFixed(5), m.lng.toFixed(5)];
   });
   share(`groundmarks-${stamp()}.csv`, '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
@@ -751,7 +764,7 @@ $('xTxt').addEventListener('click', async () => {
   if(!need()) return;
   const lines = [];
   RES.legs.forEach(lg => {
-    lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  TC ${pad3(lg.tc)}° ${f1(lg.len)} NM`);
+    lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  MC ${pad3(lg.mc)}° ${f1(lg.len)} NM`);
     RES.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${fromTxt(m)}  ${label(m)} (${TYPES[m.k].t})  ${dTxt(m)}  มุม ${angTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
     lines.push('');
   });
@@ -766,7 +779,7 @@ $('xTxt').addEventListener('click', async () => {
 $('xPrint').addEventListener('click', () => window.print());
 
 // ===== เริ่มต้น =====
-drawRoute(); renderList(); renderSaved(); fitAll();
+drawRoute(); renderList(); renderSaved(); fitAll(); showVar();
 }
 </script>
 </body>
