@@ -62,8 +62,10 @@ aside h2:first-child{margin-top:0}
 #cgmList li.empty{display:block;font-size:14px}
 #cgmList select{min-height:40px;font-size:14px;padding:6px}
 #cgmList button{min-height:40px;min-width:40px;padding:0;justify-content:center}
-#btnGm{position:absolute;left:10px;bottom:44px;z-index:600;background:#fff;color:#7c3aed;border:2px solid #7c3aed;font-weight:700;box-shadow:0 1px 4px #0004}
-#btnGm.on{background:#7c3aed;color:#fff}
+#mapBtns{position:absolute;left:10px;bottom:44px;z-index:600;display:flex;flex-direction:column;gap:8px}
+#mapBtns button{background:#fff;font-weight:700;box-shadow:0 1px 4px #0004;justify-content:center}
+#btnPt{color:#c026d3;border:2px solid #c026d3}#btnPt.on{background:#c026d3;color:#fff}
+#btnGm{color:#7c3aed;border:2px solid #7c3aed}#btnGm.on{background:#7c3aed;color:#fff}
 .badge{font-size:12px;font-weight:700;padding:4px 8px;border-radius:6px;color:#fff;background:var(--sky);text-align:center;min-width:58px}
 .badge.dep{background:#15803d}.badge.dst{background:#b91c1c}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -77,7 +79,7 @@ aside h2:first-child{margin-top:0}
 .pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid var(--acc);color:#0f172a;font:700 11px 'IBM Plex Sans Thai',sans-serif;box-shadow:0 1px 4px #0006}
 .pin.dep{border-color:#15803d}.pin.dst{border-color:#b91c1c}
 .tip{font-weight:700;font-size:13px;font-family:'IBM Plex Sans Thai',sans-serif}
-.gm{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-size:12px;line-height:1;border:2px solid #fff;box-shadow:0 1px 3px #0007}
+.gm{display:grid;place-items:center;width:28px;height:28px;margin:1px;border-radius:50%;background:var(--c);color:#fff;font-size:14px;line-height:1;border:2px solid #fff;box-shadow:0 1px 3px #0007}
 .leaflet-popup-content{font:14px/1.45 'IBM Plex Sans Thai',sans-serif}
 .leaflet-tooltip.lbl{background:transparent;border:0;box-shadow:none;padding:0;color:#dc2626;font:700 15px 'IBM Plex Sans Thai',sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff,0 0 1px #fff}
 .leaflet-tooltip.lbl::before{display:none}
@@ -85,8 +87,11 @@ aside h2:first-child{margin-top:0}
 <main>
   <section id="mapCol">
     <div id="map"></div>
-    <div id="hint">แตะแผนที่เพื่อเพิ่มจุด • ลากหมุดเพื่อย้าย • แตะเส้นทางเพื่อแทรก CP</div>
-    <button id="btnGm" title="เพิ่ม Ground mark เอง" aria-label="เพิ่ม Ground mark เอง">✚ GM</button>
+    <div id="hint"></div>
+    <div id="mapBtns">
+      <button id="btnPt" title="แก้จุดเส้นทาง" aria-label="แก้จุดเส้นทาง">✏️ จุด</button>
+      <button id="btnGm" title="เพิ่ม Ground mark เอง" aria-label="เพิ่ม Ground mark เอง">✚ GM</button>
+    </div>
   </section>
 
   <aside>
@@ -247,7 +252,8 @@ S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true,
 const saveS = () => LS.set('ska_set', S);
 let pts = LS.get('ska_pts', []);
 let RES = null, V = null, busy = false, SR = [];
-let cgm = LS.get('ska_cgm', []), gmMode = false;   // Ground mark ที่เพิ่มเอง
+let cgm = LS.get('ska_cgm', []);
+let mode = pts.length < 2 ? 'route' : 'view';   // view = ดูอย่างเดียว แตะแผนที่ไม่เพิ่มอะไร   // Ground mark ที่เพิ่มเอง
 const saveCgm = () => LS.set('ska_cgm', cgm);
 
 // ===== แผนที่ =====
@@ -329,7 +335,7 @@ function drawRoute(){
   pMarkers.forEach(m => map.removeLayer(m));
   pMarkers = pts.map((p, i) => {
     const t = i === 0 ? 'ต้น' : i === pts.length - 1 && pts.length > 1 ? 'ปลาย' : i;
-    const m = L.marker([p.lat, p.lng], {draggable:true, autoPan:true,
+    const m = L.marker([p.lat, p.lng], {draggable: mode === 'route', autoPan:true,
       icon: L.divIcon({className:'', html:`<span class="pin ${role(i)}">${t}</span>`, iconSize:[30,30], iconAnchor:[15,15]})})
       .bindTooltip(esc(p.name), {permanent:true, direction:'right', offset:[14,0], className:'tip'}).addTo(map);
     m.on('dragend', () => { const q = m.getLatLng(); pts[i].lat = q.lat; pts[i].lng = q.lng; changed(); });
@@ -369,13 +375,26 @@ function fitAll(){
 }
 function addPt(p){ pts.push({name: p.name || (pts.length ? nextCpName() : 'ต้นทาง'), lat: p.lat, lng: p.lng}); changed(); }
 
-map.on('click', e => { const p = {lat: e.latlng.lat, lng: e.latlng.lng}; gmMode ? addCgm(p) : addPt(p); });
-function setGmMode(on){
-  gmMode = on; $('btnGm').classList.toggle('on', on);
-  $('hint').textContent = on ? 'โหมดเพิ่ม Ground mark: แตะตำแหน่งบนแผนที่ • กด ✚ อีกครั้งเพื่อกลับไปวางจุดเส้นทาง'
-                             : 'แตะแผนที่เพื่อเพิ่มจุด • ลากหมุดเพื่อย้าย • แตะเส้นทางเพื่อแทรก CP';
+let lastPopup = 0;
+map.on('popupopen popupclose', () => { lastPopup = Date.now(); });
+map.on('click', e => {
+  if(mode === 'view' || Date.now() - lastPopup < 500) return;   // แตะเพื่อปิดป๊อปอัปไม่นับเป็นการเพิ่มจุด
+  const p = {lat: e.latlng.lat, lng: e.latlng.lng};
+  mode === 'gm' ? addCgm(p) : addPt(p);
+});
+const HINT = {
+  view: 'โหมดดู: แตะ Ground mark เพื่อดูข้อมูล • กด ✏️ จุด เพื่อแก้เส้นทาง',
+  route: 'แก้เส้นทาง: แตะแผนที่เพิ่มจุด • ลากหมุดย้าย • แตะเส้นทางแทรก CP • กด ✏️ อีกครั้งเมื่อเสร็จ',
+  gm: 'เพิ่ม Ground mark: แตะตำแหน่งบนแผนที่ • ลากหมุดม่วงย้าย • กด ✚ อีกครั้งเมื่อเสร็จ'
+};
+function setMode(m){
+  mode = m;
+  $('btnPt').classList.toggle('on', m === 'route'); $('btnGm').classList.toggle('on', m === 'gm');
+  $('hint').textContent = HINT[m];
+  drawRoute(); drawMarks();   // หมุดลากได้เฉพาะตอนแก้ไข
 }
-$('btnGm').addEventListener('click', () => setGmMode(!gmMode));
+$('btnPt').addEventListener('click', () => setMode(mode === 'route' ? 'view' : 'route'));
+$('btnGm').addEventListener('click', () => setMode(mode === 'gm' ? 'view' : 'gm'));
 $('cgmList').addEventListener('change', e => {
   const i = +e.target.dataset.i; if(!cgm[i]) return;
   if(e.target.classList.contains('cname')) cgm[i].name = e.target.value.trim() || cgm[i].name;
@@ -388,6 +407,7 @@ $('cgmList').addEventListener('click', e => {
 });
 $('cgmClr').addEventListener('click', () => { if(cgm.length && confirm('ลบ Ground mark ที่เพิ่มเองทั้งหมด?')){ cgm = []; saveCgm(); refresh(); } });
 hitLine.on('click', e => {
+  if(mode !== 'route' || Date.now() - lastPopup < 500) return;
   const p = {lat: e.latlng.lat, lng: e.latlng.lng};
   let bi = 1, bd = Infinity;
   mkLegs().forEach(lg => { const d = lg.dseg(p); if(d < bd){ bd = d; bi = lg.i + 1; } });
@@ -651,7 +671,7 @@ async function analyze(){
   }
   busy = false; $('go').disabled = false;
 }
-$('go').addEventListener('click', analyze);
+$('go').addEventListener('click', () => { if(mode !== 'view') setMode('view'); analyze(); });
 
 // ===== แสดงผล =====
 function label(m){
@@ -706,7 +726,7 @@ function drawMarks(){
         gmLayer.addLayer(dot);
       }
     }
-    const mk = L.marker([m.lat, m.lng], {draggable: !!m.user, icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
+    const mk = L.marker([m.lat, m.lng], {draggable: !!m.user && mode === 'gm', icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[30,30], iconAnchor:[15,15]})})
       .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${cpTxt(m)} จาก ${esc(cpName(m))} • ${fromTxt(m)} จากต้นทาง<br>${dTxt(m)} • มุม ${esc(angTxt(m))}` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
     // มุมแม่เหล็กที่ปลายเส้น (ข้าง Ground mark) หรือระยะ ถ้าอยู่บนเส้น track
     if(S.lbl && !onTrk(m)) mk.bindTooltip(pad3(m.bm) + '°', tip(east ? 'right' : 'left'));
@@ -881,7 +901,7 @@ $('xTxt').addEventListener('click', async () => {
 $('xPrint').addEventListener('click', () => window.print());
 
 // ===== เริ่มต้น =====
-drawRoute(); renderList(); renderSaved(); fitAll(); showVar(); refresh();
+setMode(mode); renderList(); renderSaved(); fitAll(); showVar(); refresh();
 }
 </script>
 </body>
