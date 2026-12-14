@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2545">
+<title>เส้นทางและ Ground mark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#0f172a;--mute:#5b6779;--line:#d9e1ea;--nav:#0b2545;--acc:#c026d3;--sky:#0369a1;--amb:#b45309;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0a111e;--card:#111a2b;--ink:#e6edf6;--mute:#94a3b8;--line:#24324a;--nav:#060c18;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans Thai',system-ui,-apple-system,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:10px;border:0;background:var(--sky);color:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.danger{color:#dc2626}
+button:disabled{opacity:.55}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+input,select{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.mute{color:var(--mute)}
+</style>
+</head>
+<body>
+
+<style>
+header.top{background:var(--nav);color:#fff;padding:16px 16px 14px;padding-top:max(16px,env(safe-area-inset-top))}
+header.top h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.1;font-weight:700}
+header.top p{margin:6px 0 0;color:#c7d2e4;max-width:72ch;font-size:15px}
+</style>
+<header class="top">
+  <h1>เส้นทางและ Ground mark</h1>
+  <p>กำหนดต้นทาง CP และปลายทาง แล้วหาภูเขา สนามบิน ถนน ทางรถไฟ แม่น้ำ และอ่างเก็บน้ำตามแนวบิน พร้อมระยะห่างจาก track มุม และทิศจาก CP</p>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+#mapCol{position:relative}
+#map{height:52vh;min-height:320px;background:#cbd5e1}
+#hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:500;background:#0b2545e6;color:#fff;font-size:13px;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+aside{background:var(--card);padding:14px 16px 20px;border-left:1px solid var(--line)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr)}#map{height:calc(100vh - 104px)}aside{height:calc(100vh - 104px);overflow:auto}}
+aside h2{font-size:14px;margin:18px 0 8px;color:var(--mute);font-weight:600}
+aside h2:first-child{margin-top:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row input{flex:1 1 180px;width:auto}
+.row select{flex:1 1 150px;width:auto}
+#qRes{list-style:none;margin:6px 0 0;padding:0}
+#qRes li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+#qRes small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#plist{list-style:none;margin:0;padding:0}
+#plist li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:6px 0}
+#plist .ll{grid-column:2;font-size:12px;color:var(--mute)}
+#plist .acts{grid-row:1;grid-column:3;display:flex;gap:4px}
+#plist .acts button{min-height:40px;min-width:40px;padding:0;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--line)}
+#plist li.legi{display:block;font-size:13px;color:var(--acc);padding:2px 0 2px 12px;border-left:2px dashed var(--acc);margin-left:22px;font-weight:600}
+#plist li.empty{display:block}
+.badge{font-size:12px;font-weight:700;padding:4px 8px;border-radius:6px;color:#fff;background:var(--sky);text-align:center;min-width:58px}
+.badge.dep{background:#15803d}.badge.dst{background:#b91c1c}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid3 label{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;min-height:40px;cursor:pointer}
+.chips input{width:auto;min-height:0;accent-color:var(--acc)}
+#go{width:100%;justify-content:center;background:var(--acc);font-size:17px;font-weight:700;min-height:52px;margin-top:14px}
+#status{min-height:1.5em;font-size:14px;margin:8px 0 0}
+#status.err{color:#dc2626}
+.pin{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid var(--acc);color:#0f172a;font:700 11px 'IBM Plex Sans Thai',sans-serif;box-shadow:0 1px 4px #0006}
+.pin.dep{border-color:#15803d}.pin.dst{border-color:#b91c1c}
+.tip{font-weight:700;font-size:13px;font-family:'IBM Plex Sans Thai',sans-serif}
+.gm{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-size:12px;line-height:1;border:2px solid #fff;box-shadow:0 1px 3px #0007}
+.leaflet-popup-content{font:14px/1.45 'IBM Plex Sans Thai',sans-serif}
+</style>
+<main>
+  <section id="mapCol">
+    <div id="map"></div>
+    <div id="hint">แตะแผนที่เพื่อเพิ่มจุด • ลากหมุดเพื่อย้าย • แตะเส้นทางเพื่อแทรก CP</div>
+  </section>
+
+  <aside>
+    <h2>ค้นหาจุด</h2>
+    <div class="row">
+      <input id="q" placeholder="VTPN, ชื่อสถานที่ หรือ 15.67, 100.14" autocorrect="off" autocapitalize="off" enterkeyhint="search">
+      <button id="qGo">ค้นหา</button>
+    </div>
+    <ul id="qRes"></ul>
+
+    <h2>จุดในเส้นทาง</h2>
+    <ol id="plist"></ol>
+    <div class="row" style="margin-top:8px">
+      <button id="fit" class="ghost">ซูมดูทั้งเส้น</button>
+      <label class="btn ghost">นำเข้า GPX<input type="file" id="gpxIn" hidden></label>
+      <button id="clr" class="ghost danger">ล้างจุด</button>
+    </div>
+
+    <h2>ตั้งค่า</h2>
+    <div class="grid3">
+      <label>ความกว้างจาก track (± NM)<input id="w" type="number" inputmode="decimal" min="0.5" step="0.5"></label>
+      <label>TAS (kt)<input id="tas" type="number" inputmode="decimal"></label>
+      <label>Var (E+ / W−)<input id="vr" type="number" inputmode="text" step="0.1"></label>
+    </div>
+    <div class="chips" id="types"></div>
+    <button id="go">หา Ground mark ตามเส้นทาง</button>
+    <p id="status" class="mute"></p>
+
+    <h2>บันทึกเส้นทาง</h2>
+    <div class="row">
+      <select id="saved"></select>
+      <button id="ld" class="ghost">เปิด</button>
+      <button id="sv" class="ghost">บันทึก</button>
+      <button id="del" class="ghost danger">ลบ</button>
+    </div>
+
+    <h2>ส่งออก</h2>
+    <div class="row">
+      <button id="xGpx">GPX เส้นทาง</button>
+      <button id="xWpt" class="ghost">GPX Ground mark</button>
+      <button id="xCsv" class="ghost">CSV (Excel)</button>
+      <button id="xTxt" class="ghost">คัดลอกข้อความ</button>
+      <button id="xPrint" class="ghost">พิมพ์ / PDF</button>
+    </div>
+    <p class="mute" style="font-size:13px;margin:8px 0 0">GPX เส้นทางเปิดใน Enroute ได้ (แชร์ไฟล์ → Enroute) • แผนที่ด้านบนไม่มีตำแหน่งตัวเอง แคปจอเป็นภาพเส้นทางได้เลย</p>
+  </aside>
+</main>
+
+<style>
+#out{padding:18px 16px 48px;max-width:1240px;margin:0 auto}
+#out h2{font-size:22px;margin:0 0 12px}
+#sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card);border-radius:12px;padding:12px 14px;border:1px solid var(--line)}
+.kpi b{display:block;font-size:28px;line-height:1.15}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.hi b{color:var(--amb)}
+#prof{width:100%;height:210px;display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:14px 0 4px}
+#prof text{fill:var(--mute);font:11px 'IBM Plex Sans Thai',sans-serif}
+#prof text.cp{fill:var(--acc);font-weight:700}
+#prof text.pk{fill:var(--ink)}
+.cap{font-size:13px;color:var(--mute);margin:0 0 8px}
+.leg{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}
+.leg>header{padding:12px 14px;border-bottom:1px solid var(--line);border-left:6px solid var(--acc)}
+.leg h3{margin:0;font-size:19px;line-height:1.3}
+.leg h3 span{color:var(--acc)}
+.meta{margin:2px 0 0;color:var(--mute);font-size:14px}
+.meta b{color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-size:12px;color:var(--mute);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td small{display:block;color:var(--mute);font-size:12px}
+tbody tr[data-m]{cursor:pointer}
+tbody tr[data-m]:hover{background:color-mix(in srgb,var(--sky) 8%,transparent)}
+tr.terr{background:color-mix(in srgb,var(--amb) 12%,transparent)}
+.ic{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--c);color:#fff;font-size:11px;vertical-align:-4px;margin-right:4px}
+.src{font-size:12px;color:var(--mute);margin-top:22px}
+@media(max-width:600px){
+  table{font-size:13px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:8px 12px;border-bottom:1px solid var(--line)}
+  .stack td{display:flow-root;border:0;padding:2px 0 2px 7.5em;text-align:start}
+  .stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:12px}
+  .grid3{grid-template-columns:1fr 1fr}
+}
+@media print{
+  aside,#hint,.leaflet-control-container,header.top p{display:none}
+  main{display:block}#map{height:55vh}
+  body{background:#fff;color:#000}
+  .leg{break-inside:avoid-page}
+}
+</style>
+<section id="out" hidden>
+  <h2>ผลการค้นหา Ground mark</h2>
+  <div id="sum"></div>
+  <svg id="prof" role="img" aria-label="กราฟความสูงภูมิประเทศตามเส้นทาง"></svg>
+  <p class="cap">สีเข้ม = ความสูงพื้นบนเส้น track • สีอ่อน = จุดสูงสุดในแนวกว้าง ± ที่ตั้งไว้ • ▲ = ยอดเขาจาก OpenStreetMap</p>
+  <div id="legsOut"></div>
+  <p class="src">จุดสังเกตจาก © OpenStreetMap contributors (Overpass API) • ความสูงพื้นจาก Copernicus DEM ผ่าน Open-Meteo • ข้อมูลอาจไม่ครบหรือคลาดเคลื่อน ใช้ประกอบการวางแผนคู่กับแผนที่การบินเสมอ</p>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+// ===== ยูทิลิตี้ =====
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R_NM = 3440.065, rad = d => d*Math.PI/180, deg = r => r*180/Math.PI;
+const norm = d => ((d % 360) + 360) % 360;
+const n180 = d => { d = norm(d); return d > 180 ? d - 360 : d; };
+const pad3 = n => String(Math.round(norm(n)) % 360).padStart(3, '0');
+const f1 = n => n.toFixed(1);
+const ft = m => Math.round(m*3.28084);
+const fmtMin = m => { m = Math.round(m); return `${Math.floor(m/60)}:${String(m % 60).padStart(2, '0')}`; };
+const LS = {
+  get: (k, d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch{ return d; } },
+  set: (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+};
+function dist(a, b){
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lng - a.lng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+  return 2*R_NM*Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function brg(a, b){
+  const y = Math.sin(rad(b.lng - a.lng))*Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat))*Math.sin(rad(b.lat)) - Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng - a.lng));
+  return norm(deg(Math.atan2(y, x)));
+}
+
+const TYPES = {
+  peak:  {t:'ภูเขา / ยอดเขา', c:'#92400e', s:'▲'},
+  apt:   {t:'สนามบิน', c:'#1d4ed8', s:'✈'},
+  road:  {t:'ถนนตัดผ่าน', c:'#ea580c', s:'═'},
+  rail:  {t:'ทางรถไฟตัดผ่าน', c:'#334155', s:'╫'},
+  river: {t:'แม่น้ำตัดผ่าน', c:'#0284c7', s:'≈'},
+  water: {t:'อ่างเก็บน้ำ / บึง', c:'#0891b2', s:'◆'},
+  town:  {t:'ตัวเมือง', c:'#475569', s:'●'},
+  terr:  {t:'จุดสูงสุดในแนว (DEM)', c:'#b45309', s:'★'}
+};
+const TOG = [['peak','ภูเขา'],['apt','สนามบิน / ฮ.'],['road','ถนนสายหลัก'],['road2','ถนนสายรอง'],['rail','ทางรถไฟ'],['river','แม่น้ำ'],['water','อ่าง / บึง'],['town','ตัวเมือง']];
+
+const S = Object.assign({w:5, tas:90, vr:0, base:''}, LS.get('ska_set', {}));
+S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true, river:true, water:true, town:true}, S.types || {});
+const saveS = () => LS.set('ska_set', S);
+let pts = LS.get('ska_pts', []);
+let RES = null, busy = false, SR = [];
+
+// ===== แผนที่ =====
+const map = L.map('map', {zoomControl:true}).setView([14.9, 100.4], 8);
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const bases = {
+  'แผนที่ละเอียด (OSM)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap contributors'}),
+  'ภูมิประเทศ + เส้นชั้นความสูง': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom:17, attribution:'© OpenStreetMap, SRTM | OpenTopoMap'}),
+  'ดาวเทียม + ชื่อสถานที่': L.layerGroup([
+    L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:17, attribution:'ภาพ © Esri, Maxar, Earthstar Geographics'}),
+    L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:17})
+  ])
+};
+(bases[S.base] || Object.values(bases)[0]).addTo(map);
+L.control.layers(bases, null, {collapsed:true}).addTo(map);
+map.on('baselayerchange', e => { S.base = e.name; saveS(); });
+
+const corLayer = L.layerGroup().addTo(map);
+const routeLine = L.polyline([], {color:'#c026d3', weight:4, interactive:false}).addTo(map);
+const hitLine = L.polyline([], {weight:24, opacity:0.001, bubblingMouseEvents:false}).addTo(map);
+const gmLayer = L.layerGroup().addTo(map);
+let pMarkers = [], gmMarkers = [];
+
+// ===== ขาเส้นทาง (ระบบพิกัดแบนรอบจุดเริ่มขา หน่วย NM) =====
+function mkLeg(a, b, i){
+  const c = Math.cos(rad(a.lat));
+  const xy = p => ({x:(p.lng - a.lng)*60*c, y:(p.lat - a.lat)*60});
+  const B = xy(b), fl = Math.hypot(B.x, B.y) || 1e-9, ux = B.x/fl, uy = B.y/fl;
+  const lg = {i, a, b, tc: brg(a, b), len: dist(a, b), fl, ux, uy};
+  lg.sc = lg.len/fl || 1;
+  // at = ระยะตามแนว, xt = ห่างจาก track (+ = ขวา)
+  lg.proj = p => { const q = xy(p); return {at: q.x*ux + q.y*uy, xt: uy*q.x - ux*q.y}; };
+  lg.pt = (at, xt) => { const x = at*ux + xt*uy, y = at*uy - xt*ux; return {lat: a.lat + y/60, lng: a.lng + x/(60*c)}; };
+  lg.dseg = p => { const {at, xt} = lg.proj(p); return at < 0 ? Math.hypot(at, xt) : at > fl ? Math.hypot(at - fl, xt) : Math.abs(xt); };
+  return lg;
+}
+const mkLegs = () => pts.slice(1).map((b, k) => mkLeg(pts[k], b, k));
+
+function bestLeg(p, W, legs){
+  let best = null;
+  for(const lg of legs){
+    const d = lg.dseg(p);
+    if(d <= W && (!best || d < best.d)){ const {at, xt} = lg.proj(p); best = {lg, at, xt, d}; }
+  }
+  return best;
+}
+function crossings(g, lg){
+  const out = [];
+  for(let k = 1; k < g.length; k++){
+    const p = g[k-1], q = g[k]; if(!p || !q) continue;
+    const P = lg.proj({lat:p.lat, lng:p.lon}), Q = lg.proj({lat:q.lat, lng:q.lon});
+    if(P.xt === Q.xt || (P.xt > 0) === (Q.xt > 0)) continue;
+    const f = P.xt/(P.xt - Q.xt), at = P.at + f*(Q.at - P.at);
+    if(at < 0 || at > lg.fl) continue;
+    let ang = Math.abs(deg(Math.atan2(Q.xt - P.xt, Q.at - P.at))); if(ang > 90) ang = 180 - ang;
+    out.push({at, ang});
+  }
+  return out;
+}
+function mark(k, lg, at, xt, p, info){
+  const brgT = brg(lg.a, p), dcp = dist(lg.a, p);
+  const rel = dcp < 0.05 ? 0 : n180(brgT - lg.tc);
+  return Object.assign({k, leg: lg.i, atf: at, at: at*lg.sc, xt, lat: p.lat, lng: p.lng, brgT, dcp, rel}, info);
+}
+
+// ===== วาดเส้นทาง =====
+const role = i => i === 0 ? 'dep' : i === pts.length - 1 ? 'dst' : 'cp';
+const roleTxt = i => i === 0 ? 'ต้นทาง' : i === pts.length - 1 ? 'ปลายทาง' : 'CP';
+function nextCpName(){
+  let n = 0; pts.forEach(p => { const m = /^CP\s*(\d+)$/i.exec(p.name); if(m) n = Math.max(n, +m[1]); });
+  return 'CP' + (n + 1);
+}
+function drawRoute(){
+  const ll = pts.map(p => [p.lat, p.lng]);
+  routeLine.setLatLngs(ll); hitLine.setLatLngs(ll);
+  pMarkers.forEach(m => map.removeLayer(m));
+  pMarkers = pts.map((p, i) => {
+    const t = i === 0 ? 'ต้น' : i === pts.length - 1 && pts.length > 1 ? 'ปลาย' : i;
+    const m = L.marker([p.lat, p.lng], {draggable:true, autoPan:true,
+      icon: L.divIcon({className:'', html:`<span class="pin ${role(i)}">${t}</span>`, iconSize:[30,30], iconAnchor:[15,15]})})
+      .bindTooltip(esc(p.name), {permanent:true, direction:'right', offset:[14,0], className:'tip'}).addTo(map);
+    m.on('dragend', () => { const q = m.getLatLng(); pts[i].lat = q.lat; pts[i].lng = q.lng; changed(); });
+    return m;
+  });
+  corLayer.clearLayers();
+  const W = S.w;
+  if(W > 0 && pts.length > 1){
+    const st = {stroke:false, fillColor:'#c026d3', fillOpacity:0.07, interactive:false};
+    mkLegs().forEach(lg => {
+      corLayer.addLayer(L.polygon([lg.pt(0, -W), lg.pt(lg.fl, -W), lg.pt(lg.fl, W), lg.pt(0, W)].map(p => [p.lat, p.lng]), st));
+    });
+    pts.forEach(p => corLayer.addLayer(L.circle([p.lat, p.lng], Object.assign({radius: W*1852}, st))));
+  }
+}
+function renderList(){
+  const legs = mkLegs();
+  let h = '';
+  pts.forEach((p, i) => {
+    h += `<li><span class="badge ${role(i)}">${roleTxt(i)}${role(i) === 'cp' ? ' ' + i : ''}</span>
+      <input class="pname" data-i="${i}" value="${esc(p.name)}" aria-label="ชื่อจุด">
+      <span class="ll">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span>
+      <span class="acts"><button data-up="${i}" aria-label="เลื่อนขึ้น">↑</button><button data-dn="${i}" aria-label="เลื่อนลง">↓</button><button data-rm="${i}" aria-label="ลบจุด">✕</button></span></li>`;
+    if(legs[i]) h += `<li class="legi">TC ${pad3(legs[i].tc)}° • ${f1(legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
+  });
+  $('plist').innerHTML = h || '<li class="empty mute">ยังไม่มีจุด — แตะบนแผนที่ หรือค้นหาด้านบน</li>';
+}
+function changed(){ LS.set('ska_pts', pts); RES = null; drawRoute(); renderList(); renderResults(); }
+function fitAll(){
+  if(pts.length === 1) map.setView([pts[0].lat, pts[0].lng], 11);
+  else if(pts.length > 1) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), {padding:[40,40]});
+}
+function addPt(p){ pts.push({name: p.name || (pts.length ? nextCpName() : 'ต้นทาง'), lat: p.lat, lng: p.lng}); changed(); }
+
+map.on('click', e => addPt({lat: e.latlng.lat, lng: e.latlng.lng}));
+hitLine.on('click', e => {
+  const p = {lat: e.latlng.lat, lng: e.latlng.lng};
+  let bi = 1, bd = Infinity;
+  mkLegs().forEach(lg => { const d = lg.dseg(p); if(d < bd){ bd = d; bi = lg.i + 1; } });
+  pts.splice(bi, 0, {name: nextCpName(), lat: p.lat, lng: p.lng});
+  changed();
+});
+
+$('plist').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const d = b.dataset;
+  if(d.rm != null) pts.splice(+d.rm, 1);
+  else if(d.up != null && +d.up > 0) [pts[+d.up - 1], pts[+d.up]] = [pts[+d.up], pts[+d.up - 1]];
+  else if(d.dn != null && +d.dn < pts.length - 1) [pts[+d.dn + 1], pts[+d.dn]] = [pts[+d.dn], pts[+d.dn + 1]];
+  else return;
+  changed();
+});
+$('plist').addEventListener('change', e => {
+  if(!e.target.classList.contains('pname')) return;
+  pts[+e.target.dataset.i].name = e.target.value.trim() || 'จุด';
+  LS.set('ska_pts', pts); drawRoute(); renderResults();
+});
+$('fit').addEventListener('click', fitAll);
+$('clr').addEventListener('click', () => { if(pts.length && confirm('ล้างจุดทั้งหมด?')){ pts = []; changed(); } });
+
+// ===== ค้นหา =====
+async function search(){
+  const q = $('q').value.trim(); if(!q) return;
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(q);
+  if(m){ addPt({lat:+m[1], lng:+m[2]}); map.setView([+m[1], +m[2]], Math.max(map.getZoom(), 10)); $('q').value = ''; return; }
+  $('qRes').innerHTML = '<li class="mute">กำลังค้นหา…</li>';
+  const out = [];
+  if(/^[a-z]{4}$/i.test(q)){
+    try{
+      const j = await overpass(`[out:json][timeout:25];nwr["icao"="${q.toUpperCase()}"];out center 3;`);
+      (j.elements || []).forEach(e => { const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+        if(lat != null) out.push({name: q.toUpperCase(), sub: e.tags?.name || 'สนามบิน', lat, lng}); });
+    }catch{}
+  }
+  try{
+    const b = map.getBounds();
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=th,en&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}&q=${encodeURIComponent(q)}`);
+    (await r.json()).forEach(x => out.push({name: x.name || x.display_name.split(',')[0], sub: x.display_name, lat: +x.lat, lng: +x.lon}));
+  }catch{}
+  SR = out;
+  $('qRes').innerHTML = out.map((x, i) => `<li><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span>
+    <span class="row" style="flex-wrap:nowrap"><button class="ghost" data-see="${i}">ดู</button><button data-add="${i}">+ เพิ่ม</button></span></li>`).join('')
+    || '<li class="mute">ไม่พบ ลองพิมพ์ชื่ออื่น หรือแตะบนแผนที่แทน</li>';
+}
+$('qGo').addEventListener('click', search);
+$('q').addEventListener('keydown', e => { if(e.key === 'Enter') search(); });
+$('qRes').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const x = SR[+(b.dataset.add ?? b.dataset.see)]; if(!x) return;
+  map.setView([x.lat, x.lng], Math.max(map.getZoom(), 11));
+  if(b.dataset.add != null){ addPt(x); $('qRes').innerHTML = ''; $('q').value = ''; }
+});
+
+// ===== ตั้งค่า =====
+$('w').value = S.w; $('tas').value = S.tas; $('vr').value = S.vr;
+$('w').addEventListener('change', () => { S.w = Math.max(0.5, +$('w').value || 5); $('w').value = S.w; saveS(); RES = null; drawRoute(); renderResults(); });
+$('tas').addEventListener('change', () => { S.tas = Math.max(0, +$('tas').value || 0); saveS(); renderList(); renderResults(); });
+$('vr').addEventListener('change', () => { S.vr = +$('vr').value || 0; saveS(); renderResults(); });
+$('types').innerHTML = TOG.map(([k, t]) => `<label><input type="checkbox" data-k="${k}" ${S.types[k] ? 'checked' : ''}> ${t}</label>`).join('');
+$('types').addEventListener('change', e => { S.types[e.target.dataset.k] = e.target.checked; saveS(); });
+
+// ===== ดึงข้อมูล =====
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function overpass(q){
+  let err;
+  for(const u of OVERPASS){
+    try{
+      const r = await fetch(u, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    }catch(e){ err = e; }
+  }
+  throw err;
+}
+function buildQuery(W){
+  const R = Math.round(W*1852), line = pts.map(p => p.lat.toFixed(5) + ',' + p.lng.toFixed(5)).join(','), T = S.types;
+  const P = [], Ln = [], Wt = [];
+  if(T.peak) P.push(`node["natural"~"^(peak|volcano)$"](around:${R},${line});`);
+  if(T.apt) P.push(`nwr["aeroway"~"^(aerodrome|airstrip|heliport)$"](around:${R},${line});`);
+  if(T.town) P.push(`node["place"~"^(city|town)$"](around:${R},${line});`);
+  const hws = [...(T.road ? ['motorway', 'trunk', 'primary'] : []), ...(T.road2 ? ['secondary'] : [])];
+  if(hws.length) Ln.push(`way["highway"~"^(${hws.join('|')})$"](around:150,${line});`);
+  if(T.rail) Ln.push(`way["railway"="rail"](around:150,${line});`);
+  if(T.river) Ln.push(`way["waterway"="river"](around:150,${line});`);
+  if(T.water) Wt.push(`nwr["natural"="water"]["name"](around:${R},${line});`, `nwr["landuse"="reservoir"]["name"](around:${R},${line});`);
+  const dl = W/60, lats = pts.map(p => p.lat), lngs = pts.map(p => p.lng);
+  const dg = W/(60*Math.cos(rad(Math.max(...lats.map(Math.abs)))));
+  const bb = [Math.min(...lats) - dl, Math.min(...lngs) - dg, Math.max(...lats) + dl, Math.max(...lngs) + dg].map(v => v.toFixed(4)).join(',');
+  let q = '[out:json][timeout:120];';
+  if(P.length) q += `(${P.join('')});out center;`;
+  if(Ln.length) q += `(${Ln.join('')});out geom(${bb});`;
+  if(Wt.length) q += `(${Wt.join('')});out geom(${bb});`;
+  return P.length || Ln.length || Wt.length ? q : null;
+}
+function kind(t){
+  if(t.natural === 'peak' || t.natural === 'volcano') return 'peak';
+  if(t.aeroway) return 'apt';
+  if(t.highway) return 'road';
+  if(t.railway) return 'rail';
+  if(t.waterway) return 'river';
+  if(t.natural === 'water' || t.landuse === 'reservoir') return 'water';
+  if(t.place) return 'town';
+  return null;
+}
+function processOsm(osm, legs, W){
+  const seen = new Set(), out = [];
+  for(const e of osm.elements || []){
+    const id = e.type + '/' + e.id; if(seen.has(id)) continue; seen.add(id);
+    const t = e.tags || {}, k = kind(t); if(!k) continue;
+    const name = t.name || t['name:th'] || t['name:en'] || '';
+    const base = {name, en: t['name:en'] && t['name:en'] !== name ? t['name:en'] : '', id};
+    if(k === 'peak' || k === 'apt' || k === 'town'){
+      const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon; if(lat == null) continue;
+      const ele = parseFloat(t.ele);
+      if(k === 'peak' && !name && !isFinite(ele)) continue;
+      const p = {lat, lng}, b = bestLeg(p, W, legs); if(!b) continue;
+      out.push(mark(k, b.lg, b.at, b.xt, p, Object.assign(base, {ele: isFinite(ele) ? ele : null, icao: t.icao || '', aw: t.aeroway || '',
+        mil: t.military === 'airfield' || t.landuse === 'military', place: t.place || ''})));
+    }else if(k === 'water'){
+      const geoms = e.type === 'relation' ? (e.members || []).map(m => m.geometry).filter(Boolean) : (e.geometry ? [e.geometry] : []);
+      let hit = null;
+      for(const lg of legs) for(const g of geoms) for(const c of crossings(g, lg))
+        if(!hit || lg.i < hit.lg.i || (lg.i === hit.lg.i && c.at < hit.at)) hit = {lg, at: c.at};
+      if(hit){ out.push(mark('water', hit.lg, hit.at, 0, hit.lg.pt(hit.at, 0), Object.assign(base, {over:true}))); continue; }
+      let nb = null;
+      for(const g of geoms) for(const v of g){
+        if(!v) continue;
+        const p = {lat: v.lat, lng: v.lon}, b = bestLeg(p, W, legs);
+        if(b && (!nb || b.d < nb.d)) nb = Object.assign(b, {p});
+      }
+      if(nb) out.push(mark('water', nb.lg, nb.at, nb.xt, nb.p, base));
+    }else{
+      const g = e.geometry; if(!g) continue;
+      for(const lg of legs) for(const c of crossings(g, lg))
+        out.push(mark(k, lg, c.at, 0, lg.pt(c.at, 0), Object.assign({}, base, {ref: t.ref || '', hw: t.highway || '', ang: c.ang})));
+    }
+  }
+  out.sort((a, b) => a.leg - b.leg || a.at - b.at);
+  const res = [];
+  for(const m of out){
+    if(m.xt === 0 && res.some(r => r.leg === m.leg && r.k === m.k && label(r) === label(m) && Math.abs(r.at - m.at) < 0.5)) continue;
+    res.push(m);
+  }
+  return res;
+}
+async function terrain(legs, W, prog){
+  const total = legs.reduce((s, lg) => s + lg.fl, 0), step = Math.max(0.5, total/220);
+  const offs = [-1, -2/3, -1/3, 0, 1/3, 2/3, 1].map(k => k*W);
+  const smp = []; let cum = 0;
+  legs.forEach(lg => {
+    const n = Math.max(1, Math.ceil(lg.fl/step));
+    for(let k = 0; k <= n; k++){
+      const at = lg.fl*k/n;
+      offs.forEach(o => { const p = lg.pt(at, o); smp.push({leg: lg.i, at, xt: o, cum: cum + at*lg.sc, lat: p.lat, lng: p.lng, ele: null}); });
+    }
+    cum += lg.len;
+  });
+  const chunks = [];
+  for(let i = 0; i < smp.length; i += 100) chunks.push(smp.slice(i, i + 100));
+  let next = 0, done = 0;
+  const run = async ch => {
+    const url = 'https://api.open-meteo.com/v1/elevation?latitude=' + ch.map(s => s.lat.toFixed(5)).join(',') + '&longitude=' + ch.map(s => s.lng.toFixed(5)).join(',');
+    for(let n = 0; ; n++){
+      try{
+        const r = await fetch(url); if(!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json(); (j.elevation || []).forEach((e, i) => { if(ch[i] && isFinite(e)) ch[i].ele = e; });
+        break;
+      }catch(e){ if(n >= 2) throw e; await new Promise(res => setTimeout(res, 900*(n + 1))); }
+    }
+    prog(++done, chunks.length);
+  };
+  await Promise.all([0, 1, 2].map(async () => { while(next < chunks.length) await run(chunks[next++]); }));
+  return smp;
+}
+function build(legs, marks, smp, W){
+  const cum0 = []; let c = 0;
+  legs.forEach(lg => { cum0.push(c); c += lg.len; });
+  let prof = [];
+  if(smp){
+    const by = new Map();
+    smp.forEach(s => {
+      if(s.ele == null) return;
+      const key = s.leg + ':' + s.at.toFixed(4);
+      let o = by.get(key); if(!o){ o = {cum: s.cum, c: null, m: -1e9}; by.set(key, o); }
+      const e = ft(s.ele); if(s.xt === 0) o.c = e; if(e > o.m) o.m = e;
+    });
+    prof = [...by.values()].filter(o => o.c != null).sort((a, b) => a.cum - b.cum);
+    legs.forEach(lg => {
+      let best = null;
+      smp.forEach(s => { if(s.leg === lg.i && s.ele != null && (!best || s.ele > best.ele)) best = s; });
+      if(best) marks.push(mark('terr', lg, best.at, best.xt, {lat: best.lat, lng: best.lng}, {name:'จุดสูงสุดในแนว', en:'', ele: best.ele}));
+    });
+    marks.sort((a, b) => a.leg - b.leg || a.at - b.at);
+  }
+  return {legs, marks, prof, cum0, total: c, W};
+}
+function status(t, err){ $('status').textContent = t; $('status').className = err ? 'err' : 'mute'; }
+
+async function analyze(){
+  if(busy) return;
+  if(pts.length < 2) return status('ต้องมีอย่างน้อย 2 จุด (ต้นทางและปลายทาง)', true);
+  const W = Math.max(0.5, S.w || 5), legs = mkLegs(), total = legs.reduce((s, lg) => s + lg.len, 0);
+  if(total > 400) return status('เส้นทางยาวเกิน 400 NM กรุณาแบ่งเป็นช่วงสั้นลง', true);
+  busy = true; $('go').disabled = true;
+  try{
+    status('กำลังค้นหาจุดสังเกตจาก OpenStreetMap… (อาจใช้ 10–30 วินาที)');
+    const q = buildQuery(W);
+    const osm = q ? await overpass(q) : {elements: []};
+    const marks = processOsm(osm, legs, W);
+    let smp = null, terrErr = '';
+    try{ smp = await terrain(legs, W, (d, n) => status(`กำลังดึงความสูงภูมิประเทศ ${d}/${n}…`)); }
+    catch(e){ terrErr = ' • ดึงความสูงภูมิประเทศไม่สำเร็จ (' + e.message + ')'; }
+    RES = build(legs, marks, smp, W);
+    drawMarks(); renderResults();
+    const n = RES.marks.filter(m => m.k !== 'terr').length;
+    status(`พบ ${n} จุดสังเกต` + (osm.remark ? ' • เซิร์ฟเวอร์ตอบไม่ครบ ลองกดใหม่อีกครั้ง' : '') + terrErr);
+  }catch(e){
+    status('ค้นหาไม่สำเร็จ: ' + e.message + ' — ตรวจอินเทอร์เน็ตแล้วลองใหม่', true);
+  }
+  busy = false; $('go').disabled = false;
+}
+$('go').addEventListener('click', analyze);
+
+// ===== แสดงผล =====
+function label(m){
+  if(m.k === 'road'){ const r = m.ref ? 'ทล.' + m.ref.replace(/;/g, '/') : ''; return [r, m.name].filter(Boolean).join(' ') || 'ถนน (ไม่มีชื่อ)'; }
+  if(m.k === 'rail') return m.name || 'ทางรถไฟ';
+  if(m.k === 'river') return m.name || 'แม่น้ำ';
+  if(m.k === 'apt') return [m.icao, m.name].filter(Boolean).join(' ') || 'สนามบิน';
+  return m.name || TYPES[m.k].t;
+}
+function detail(m){
+  const d = [];
+  if((m.k === 'peak' || m.k === 'terr') && m.ele != null) d.push(ft(m.ele).toLocaleString() + ' ft' + (m.k === 'terr' ? ' (DEM)' : ''));
+  if(m.k === 'apt'){ d.push(m.aw === 'heliport' ? 'ลานเฮลิคอปเตอร์' : m.aw === 'airstrip' ? 'ลานบิน' : 'สนามบิน'); if(m.mil) d.push('ทหาร'); if(m.ele != null) d.push('สูง ' + ft(m.ele) + ' ft'); }
+  if(m.k === 'road') d.push(m.hw === 'secondary' ? 'สายรอง' : m.hw === 'motorway' ? 'มอเตอร์เวย์' : 'สายหลัก');
+  if(m.ang != null) d.push(`ตัดทำมุม ${Math.round(m.ang)}°`);
+  if(m.k === 'water') d.push(m.over ? 'บินผ่านเหนือน้ำ' : 'ขอบที่ใกล้ที่สุด');
+  if(m.k === 'town') d.push(m.place === 'city' ? 'เมืองใหญ่' : 'ตัวเมือง / อำเภอ');
+  if(m.en) d.push(m.en);
+  return d.join(' • ');
+}
+const xtTxt = m => Math.abs(m.xt) < 0.05 ? 'บนเส้น track' : `${f1(Math.abs(m.xt))} NM ${m.xt > 0 ? 'ขวา' : 'ซ้าย'}`;
+const relTxt = m => Math.abs(m.rel) < 0.5 ? '0° ตรงหน้า' : `${Math.round(Math.abs(m.rel))}° ${m.rel > 0 ? 'ขวา' : 'ซ้าย'}`;
+const atTxt = m => (m.at < -0.05 ? '−' : '') + f1(Math.abs(m.at)) + ' NM';
+
+function drawMarks(){
+  gmLayer.clearLayers(); gmMarkers = [];
+  if(!RES) return;
+  RES.marks.forEach((m, i) => {
+    const T = TYPES[m.k], lg = RES.legs[m.leg];
+    if(Math.abs(m.xt) >= 0.05){
+      const ab = lg.pt(m.atf, 0);
+      gmLayer.addLayer(L.polyline([[ab.lat, ab.lng], [m.lat, m.lng]], {color: T.c, weight: 1.5, dashArray: '4 4', opacity: .85, interactive: false}));
+    }
+    const mk = L.marker([m.lat, m.lng], {icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
+      .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${atTxt(m)} จาก ${esc(lg.a.name)} • ${xtTxt(m)}<br>มุมจาก CP ${relTxt(m)} • ทิศ ${pad3(m.brgT)}° ระยะ ${f1(m.dcp)} NM` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
+    gmLayer.addLayer(mk); gmMarkers[i] = mk;
+  });
+}
+function renderResults(){
+  if(!RES){ $('out').hidden = true; gmLayer.clearLayers(); gmMarkers = []; return; }
+  $('out').hidden = false;
+  const {legs, marks, total, W} = RES, tas = S.tas || 0;
+  const terrTop = marks.filter(m => m.k === 'terr').sort((a, b) => b.ele - a.ele)[0];
+  $('sum').innerHTML = `<div class="kpi"><b>${f1(total)}</b><span>NM ทั้งเส้นทาง</span></div>
+    <div class="kpi"><b>${tas ? fmtMin(total/tas*60) : '–'}</b><span>ชั่วโมง:นาที ที่ ${tas || '–'} kt (ไม่คิดลม)</span></div>
+    <div class="kpi"><b>${marks.filter(m => m.k !== 'terr').length}</b><span>Ground mark ในแนว ±${W} NM</span></div>
+    <div class="kpi hi"><b>${terrTop ? ft(terrTop.ele).toLocaleString() + ' ft' : '–'}</b><span>พื้นสูงสุดในแนว ±${W} NM</span></div>`;
+  $('legsOut').innerHTML = legs.map(lg => {
+    const rows = marks.map((m, i) => ({m, i})).filter(o => o.m.leg === lg.i);
+    const tm = rows.find(o => o.m.k === 'terr');
+    return `<article class="leg"><header>
+      <h3>${esc(pts[lg.i]?.name ?? lg.a.name)} <span>→</span> ${esc(pts[lg.i + 1]?.name ?? lg.b.name)}</h3>
+      <p class="meta"><b>TC ${pad3(lg.tc)}°</b>${S.vr ? ` • <b>MC ${pad3(lg.tc - S.vr)}°</b>` : ''} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm ? ` • พื้นสูงสุด ${ft(tm.m.ele).toLocaleString()} ft` : ''}</p></header>
+      <div class="scroll"><table class="stack"><thead><tr><th>จาก CP</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก CP</th><th>ทิศ / ระยะจาก CP</th><th>ข้อมูล</th></tr></thead><tbody>
+      ${rows.map(({m, i}) => `<tr data-m="${i}" class="${m.k}">
+        <td data-l="จาก CP"><b>${atTxt(m)}</b>${tas && m.at >= 0 ? `<small>${Math.round(m.at/tas*60)} นาที</small>` : m.at < 0 ? '<small>ก่อนถึง CP</small>' : ''}</td>
+        <td data-l="Ground mark"><span class="ic" style="--c:${TYPES[m.k].c}">${TYPES[m.k].s}</span><b>${esc(label(m))}</b><small>${esc(TYPES[m.k].t)}</small></td>
+        <td data-l="ห่างจาก track">${xtTxt(m)}</td>
+        <td data-l="มุมจาก CP">${relTxt(m)}</td>
+        <td data-l="ทิศ / ระยะ">${pad3(m.brgT)}° / ${f1(m.dcp)} NM</td>
+        <td data-l="ข้อมูล">${esc(detail(m))}</td></tr>`).join('') || `<tr><td colspan="6" class="mute">ไม่พบจุดสังเกตในแนว ±${W} NM</td></tr>`}
+      </tbody></table></div></article>`;
+  }).join('');
+  drawProfile();
+}
+$('legsOut').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-m]'); if(!tr || !RES) return;
+  const i = +tr.dataset.m, m = RES.marks[i];
+  map.setView([m.lat, m.lng], Math.max(map.getZoom(), 12));
+  gmMarkers[i]?.openPopup();
+  $('map').scrollIntoView({behavior:'smooth', block:'center'});
+});
+
+function drawProfile(){
+  const svg = $('prof');
+  if(!RES || !RES.prof.length){ svg.style.display = 'none'; return; }
+  svg.style.display = '';
+  const Wd = svg.clientWidth || 600, H = 210, pl = 48, pr = 12, pt = 26, pb = 24;
+  const P = RES.prof, total = RES.total || 1;
+  const peaks = RES.marks.filter(m => m.k === 'peak' && m.ele != null).sort((a, b) => b.ele - a.ele).slice(0, 6);
+  const hi = Math.max(...P.map(p => p.m), ...peaks.map(m => ft(m.ele)), 0);
+  const top = Math.max(1000, Math.ceil(hi*1.2/500)*500);
+  const X = c => pl + (Wd - pl - pr)*c/total, Y = e => pt + (H - pt - pb)*(1 - Math.max(0, e)/top);
+  const area = key => `M${X(P[0].cum).toFixed(1)},${Y(0)} ` + P.map(p => `L${X(p.cum).toFixed(1)},${Y(p[key]).toFixed(1)}`).join(' ') + ` L${X(P[P.length-1].cum).toFixed(1)},${Y(0)} Z`;
+  let s = '';
+  for(let k = 0; k <= 4; k++){
+    const e = top*k/4;
+    s += `<line x1="${pl}" x2="${Wd - pr}" y1="${Y(e)}" y2="${Y(e)}" stroke="currentColor" stroke-opacity=".12"/><text x="${pl - 6}" y="${Y(e) + 4}" text-anchor="end">${e.toLocaleString()}</text>`;
+  }
+  s += `<path d="${area('m')}" fill="#f59e0b" fill-opacity=".28"/><path d="${area('c')}" fill="#b45309" fill-opacity=".8"/>`;
+  RES.cum0.concat([total]).forEach((c, i) => {
+    const x = X(c), nm = pts[i]?.name ?? '';
+    s += `<line x1="${x}" x2="${x}" y1="${pt - 4}" y2="${H - pb}" stroke="#c026d3" stroke-dasharray="3 3"/>`;
+    s += `<text class="cp" x="${x}" y="${pt - 9}" text-anchor="${i === 0 ? 'start' : i === RES.cum0.length ? 'end' : 'middle'}">${esc(nm)}</text>`;
+  });
+  peaks.forEach(m => {
+    const x = X(RES.cum0[m.leg] + m.at), y = Y(ft(m.ele));
+    s += `<text class="pk" x="${x}" y="${y}" text-anchor="middle">▲</text><text x="${x}" y="${y - 12}" text-anchor="middle">${esc((m.name || '').slice(0, 14))} ${ft(m.ele).toLocaleString()}</text>`;
+  });
+  s += `<text x="${pl}" y="${H - 6}">0 NM</text><text x="${Wd - pr}" y="${H - 6}" text-anchor="end">${f1(total)} NM</text><text x="${(pl + Wd - pr)/2}" y="${H - 6}" text-anchor="middle">ฟุต (ft) เทียบระยะทาง</text>`;
+  svg.setAttribute('viewBox', `0 0 ${Wd} ${H}`);
+  svg.innerHTML = s;
+}
+const profObs = new ResizeObserver(() => drawProfile());
+profObs.observe($('prof'));
+
+// ===== บันทึกเส้นทาง =====
+function renderSaved(){
+  const sv = LS.get('ska_saved', {}), keys = Object.keys(sv);
+  $('saved').innerHTML = keys.length ? keys.map(k => `<option>${esc(k)}</option>`).join('') : '<option value="">— ยังไม่มีเส้นทางที่บันทึก —</option>';
+}
+$('sv').addEventListener('click', () => {
+  if(pts.length < 2) return status('ต้องมีอย่างน้อย 2 จุดก่อนบันทึก', true);
+  const name = prompt('ชื่อเส้นทาง:', `${pts[0].name} → ${pts[pts.length-1].name}`); if(!name) return;
+  const sv = LS.get('ska_saved', {}); sv[name] = pts; LS.set('ska_saved', sv); renderSaved(); $('saved').value = name;
+  status('บันทึก "' + name + '" แล้ว');
+});
+$('ld').addEventListener('click', () => {
+  const sv = LS.get('ska_saved', {}), k = $('saved').value; if(!sv[k]) return;
+  pts = sv[k].map(p => ({...p})); changed(); fitAll();
+});
+$('del').addEventListener('click', () => {
+  const sv = LS.get('ska_saved', {}), k = $('saved').value; if(!sv[k] || !confirm('ลบเส้นทาง "' + k + '"?')) return;
+  delete sv[k]; LS.set('ska_saved', sv); renderSaved();
+});
+
+// ===== นำเข้า / ส่งออก =====
+$('gpxIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    let el = [...doc.getElementsByTagName('rtept')]; if(!el.length) el = [...doc.getElementsByTagName('wpt')];
+    const list = el.filter(p => p.hasAttribute('lat') && p.hasAttribute('lon')).map((p, i) => ({
+      name: p.getElementsByTagName('name')[0]?.textContent.trim() || 'CP' + i, lat: +p.getAttribute('lat'), lng: +p.getAttribute('lon')
+    })).filter(p => isFinite(p.lat) && isFinite(p.lng));
+    if(!list.length) return status('ไม่พบจุดในไฟล์ GPX', true);
+    if(pts.length && !confirm(`แทนที่จุดเดิมด้วย ${list.length} จุดจากไฟล์?`)) return;
+    pts = list; changed(); fitAll(); status(`นำเข้า ${list.length} จุดแล้ว`);
+  }catch(err){ status('อ่านไฟล์ไม่ได้: ' + err.message, true); }
+});
+async function share(name, text, type){
+  try{
+    const file = new File([text], name, {type});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; }
+  }catch(e){ if(e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; };
+const gpxWrap = body => `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="SkyAir Route" xmlns="http://www.topografix.com/GPX/1/1">\n${body}\n</gpx>`;
+$('xGpx').addEventListener('click', () => {
+  if(pts.length < 2) return status('ต้องมีอย่างน้อย 2 จุด', true);
+  share(`route-${stamp()}.gpx`, gpxWrap(`<rte><name>${esc(pts[0].name + ' - ' + pts[pts.length-1].name)}</name>\n` +
+    pts.map(p => `<rtept lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}"><name>${esc(p.name)}</name></rtept>`).join('\n') + '\n</rte>'), 'application/gpx+xml');
+});
+const need = () => { if(!RES){ status('กด "หา Ground mark" ก่อน', true); return false; } return true; };
+$('xWpt').addEventListener('click', () => {
+  if(!need()) return;
+  share(`groundmarks-${stamp()}.gpx`, gpxWrap(RES.marks.map(m => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lng.toFixed(6)}">${m.ele != null ? `<ele>${m.ele.toFixed(0)}</ele>` : ''}<name>${esc(label(m))}</name><desc>${esc(TYPES[m.k].t + ' • ' + xtTxt(m) + ' • ' + detail(m))}</desc></wpt>`).join('\n')), 'application/gpx+xml');
+});
+function rowsFor(){
+  return RES.marks.map(m => {
+    const lg = RES.legs[m.leg];
+    return {leg: `${pts[lg.i]?.name ?? ''} → ${pts[lg.i + 1]?.name ?? ''}`, m};
+  });
+}
+$('xCsv').addEventListener('click', () => {
+  if(!need()) return;
+  const head = ['ขา', 'TC', 'ระยะจาก CP (NM)', 'นาทีจาก CP', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน', 'มุมจาก CP (°)', 'ด้านมุม', 'ทิศจาก CP (°T)', 'ระยะจาก CP (NM)', 'ข้อมูล', 'Lat', 'Lon'];
+  const rows = rowsFor().map(({leg, m}) => [leg, pad3(RES.legs[m.leg].tc), f1(m.at), S.tas ? Math.round(m.at/S.tas*60) : '', TYPES[m.k].t, label(m),
+    f1(Math.abs(m.xt)), Math.abs(m.xt) < 0.05 ? 'บนเส้น' : m.xt > 0 ? 'ขวา' : 'ซ้าย', Math.round(Math.abs(m.rel)), Math.abs(m.rel) < 0.5 ? '' : m.rel > 0 ? 'ขวา' : 'ซ้าย',
+    pad3(m.brgT), f1(m.dcp), detail(m), m.lat.toFixed(5), m.lng.toFixed(5)]);
+  share(`groundmarks-${stamp()}.csv`, '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
+});
+$('xTxt').addEventListener('click', async () => {
+  if(!need()) return;
+  const lines = [];
+  RES.legs.forEach(lg => {
+    lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  TC ${pad3(lg.tc)}° ${f1(lg.len)} NM`);
+    RES.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${atTxt(m)}  ${label(m)} (${TYPES[m.k].t})  ${xtTxt(m)}  มุม ${relTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
+    lines.push('');
+  });
+  const text = lines.join('\n');
+  try{ await navigator.clipboard.writeText(text); status('คัดลอกแล้ว วางใน LINE หรือโน้ตได้เลย'); }
+  catch{
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); status('คัดลอกแล้ว'); }catch{ status('คัดลอกไม่ได้ในเบราว์เซอร์นี้', true); }
+    ta.remove();
+  }
+});
+$('xPrint').addEventListener('click', () => window.print());
+
+// ===== เริ่มต้น =====
+drawRoute(); renderList(); renderSaved(); fitAll();
+}
+</script>
+</body>
+</html>
