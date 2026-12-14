@@ -5,7 +5,12 @@ const TILE_HOST = /(^|\.)(arcgisonline\.com|opentopomap\.org|tiles\.openaip\.net
 const noCors = new Set();   // โฮสต์ที่ไม่รองรับ CORS (จำไว้จะได้ไม่ลองซ้ำ)
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+// เวอร์ชัน 3: ล้างหน้าเว็บเก่าที่เคยเก็บไว้ (เก็บแผนที่ออฟไลน์ไว้เหมือนเดิม)
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const c = await caches.open(SHELL);
+  for(const r of await c.keys()) if(new URL(r.url).origin === self.location.origin) await c.delete(r);
+  await self.clients.claim();
+})()));
 
 // OpenTopoMap มีหลายซับโดเมน (a/b/c) ให้ใช้คีย์เดียวกันในแคช
 const tileKey = url => url.replace(/^https:\/\/[abc]\.tile\.opentopomap\.org\//, 'https://tile.opentopomap.org/');
@@ -38,14 +43,20 @@ async function shell(req){
   return res;
 }
 
-// หน้าแอป: ลองเน็ตก่อน (อัปเดตได้) ถ้าช้าเกิน 3 วิ หรือออฟไลน์ ใช้ตัวที่เก็บไว้
+// หน้าแอป: ใช้จากเน็ตเสมอ (ได้เวอร์ชันล่าสุด) ใช้ตัวที่เก็บไว้เฉพาะตอนออฟไลน์หรือเน็ตไม่ตอบใน 10 วิ
 async function page(req){
-  const cache = await caches.open(SHELL);
-  const net = fetch(req, {cache: 'no-cache'}).then(res => { if(res.ok) cache.put(req, res.clone()).catch(() => {}); return res; });
-  const cached = await cache.match(req, {ignoreSearch:true});
-  if(!cached) return net.catch(() => new Response('ออฟไลน์ และยังไม่มีแอปเก็บไว้ในเครื่อง',
-    {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}}));
-  return Promise.race([net, new Promise(r => setTimeout(() => r(cached), 3000))]).catch(() => cached);
+  const cache = await caches.open(SHELL), key = req.url.split('?')[0].split('#')[0];
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+  try{
+    const res = await fetch(req.url, {cache: 'no-cache', signal: ctl.signal, credentials: 'same-origin'});
+    clearTimeout(t);
+    if(res.ok) cache.put(key, res.clone()).catch(() => {});
+    return res;
+  }catch{
+    clearTimeout(t);
+    return (await cache.match(key, {ignoreSearch: true})) || new Response('ออฟไลน์ และยังไม่มีแอปเก็บไว้ในเครื่อง',
+      {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
+  }
 }
 
 self.addEventListener('fetch', e => {
