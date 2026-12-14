@@ -57,6 +57,10 @@ aside h2:first-child{margin-top:0}
 #plist .acts button{min-height:40px;min-width:40px;padding:0;justify-content:center;background:transparent;color:var(--ink);border:1px solid var(--line)}
 #plist li.legi{display:block;font-size:13px;color:var(--acc);padding:2px 0 2px 12px;border-left:2px dashed var(--acc);margin-left:22px;font-weight:600}
 #plist li.empty{display:block}
+.lock{font-size:14px;background:color-mix(in srgb,var(--acc) 10%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);border-radius:10px;padding:8px 10px;margin:0 0 8px}
+body.locked #qRes [data-add]{display:none}
+#plist .acts button:disabled{opacity:.3}
+#btnPt.reset{color:#b91c1c;border-color:#b91c1c}
 #cgmList{list-style:none;margin:0;padding:0}
 #cgmList li{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,9em) auto;gap:6px;align-items:center;padding:4px 0}
 #cgmList li.empty{display:block;font-size:14px}
@@ -103,6 +107,7 @@ aside h2:first-child{margin-top:0}
     <ul id="qRes"></ul>
 
     <h2>จุดในเส้นทาง</h2>
+    <p id="lockNote" class="lock" hidden>🔒 ล็อกเส้นทางแล้วหลังหา Ground mark • เพิ่ม Ground mark เองได้ตามปกติ • กด <b>↺ Reset</b> เพื่อแก้หรือเพิ่ม CP</p>
     <ol id="plist"></ol>
     <div class="row" style="margin-top:8px">
       <button id="fit" class="ghost">ซูมดูทั้งเส้น</button>
@@ -358,7 +363,7 @@ function renderList(){
     h += `<li><span class="badge ${role(i)}">${roleTxt(i)}${role(i) === 'cp' ? ' ' + i : ''}</span>
       <input class="pname" data-i="${i}" value="${esc(p.name)}" aria-label="ชื่อจุด">
       <span class="ll">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</span>
-      <span class="acts"><button data-up="${i}" aria-label="เลื่อนขึ้น">↑</button><button data-dn="${i}" aria-label="เลื่อนลง">↓</button><button data-rm="${i}" aria-label="ลบจุด">✕</button></span></li>`;
+      <span class="acts">${["up:↑:เลื่อนขึ้น", "dn:↓:เลื่อนลง", "rm:✕:ลบจุด"].map(s => { const [k, t, a] = s.split(":"); return `<button data-${k}="${i}" aria-label="${a}" ${RES ? "disabled" : ""}>${t}</button>`; }).join("")}</span></li>`;
     if(legs[i]) h += `<li class="legi">MC ${pad3(legs[i].mc)}° • ${f1(legs[i].len)} NM • สะสม ${f1(legs[i].cum + legs[i].len)} NM${S.tas ? ' • ' + fmtMin(legs[i].len/S.tas*60) : ''}</li>`;
   });
   $('plist').innerHTML = h || '<li class="empty mute">ยังไม่มีจุด — แตะบนแผนที่ หรือค้นหาด้านบน</li>';
@@ -368,12 +373,14 @@ function showVar(){
   const c = pts[Math.floor((pts.length - 1)/2)];
   $('vrOut').value = varTxt(VAR(c.lat, c.lng)) + ' (WMM2025)';
 }
-function changed(){ LS.set('ska_pts', pts); RES = null; drawRoute(); renderList(); refresh(); showVar(); }
+function changed(){ LS.set('ska_pts', pts); RES = null; LS.set('ska_res', null); drawRoute(); renderList(); refresh(); showVar(); }
 function fitAll(){
   if(pts.length === 1) map.setView([pts[0].lat, pts[0].lng], 11);
   else if(pts.length > 1) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lng])), {padding:[40,40]});
 }
-function addPt(p){ pts.push({name: p.name || (pts.length ? nextCpName() : 'ต้นทาง'), lat: p.lat, lng: p.lng}); changed(); }
+function addPt(p){
+  if(RES) return status('เส้นทางล็อกอยู่ กด ↺ Reset ก่อนเพิ่ม CP', true);
+  pts.push({name: p.name || (pts.length ? nextCpName() : 'ต้นทาง'), lat: p.lat, lng: p.lng}); changed(); }
 
 let lastPopup = 0;
 map.on('popupopen popupclose', () => { lastPopup = Date.now(); });
@@ -384,16 +391,35 @@ map.on('click', e => {
 });
 const HINT = {
   view: 'โหมดดู: แตะ Ground mark เพื่อดูข้อมูล • กด ✏️ จุด เพื่อแก้เส้นทาง',
+  locked: '🔒 ล็อกเส้นทาง: แตะ Ground mark ดูข้อมูล • ✚ GM เพิ่มเอง • ↺ Reset เพื่อแก้ CP',
   route: 'แก้เส้นทาง: แตะแผนที่เพิ่มจุด • ลากหมุดย้าย • แตะเส้นทางแทรก CP • กด ✏️ อีกครั้งเมื่อเสร็จ',
   gm: 'เพิ่ม Ground mark: แตะตำแหน่งบนแผนที่ • ลากหมุดม่วงย้าย • กด ✚ อีกครั้งเมื่อเสร็จ'
 };
 function setMode(m){
   mode = m;
   $('btnPt').classList.toggle('on', m === 'route'); $('btnGm').classList.toggle('on', m === 'gm');
-  $('hint').textContent = HINT[m];
+  $('hint').textContent = m === 'view' && RES ? HINT.locked : HINT[m];
   drawRoute(); drawMarks();   // หมุดลากได้เฉพาะตอนแก้ไข
 }
-$('btnPt').addEventListener('click', () => setMode(mode === 'route' ? 'view' : 'route'));
+$('btnPt').addEventListener('click', () => RES ? resetRoute() : setMode(mode === 'route' ? 'view' : 'route'));
+// Reset: ปลดล็อกเส้นทาง (จุดเดิมยังอยู่) เพื่อแก้/เพิ่ม CP แล้วกดหา Ground mark ใหม่
+function resetRoute(){
+  if(!confirm('Reset เพื่อแก้หรือเพิ่ม CP?\nGround mark ที่หาจากแผนที่จะถูกล้าง ต้องกดหาใหม่ภายหลัง\n(Ground mark ที่เพิ่มเองยังอยู่)')) return;
+  RES = null; LS.set('ska_res', null); refresh(); setMode('route');
+  status('ปลดล็อกแล้ว แก้ CP ได้เลย เสร็จแล้วกด "หา Ground mark" อีกครั้ง');
+}
+function updateLock(){
+  const lk = !!RES;
+  document.body.classList.toggle('locked', lk);
+  $('lockNote').hidden = !lk;
+  $('btnPt').textContent = lk ? '↺ Reset' : '✏️ จุด';
+  $('btnPt').classList.toggle('reset', lk);
+  $('btnPt').title = lk ? 'ปลดล็อกเพื่อแก้ CP' : 'แก้จุดเส้นทาง';
+  $('go').textContent = lk ? 'อัปเดต Ground mark (ดึงข้อมูลใหม่)' : 'หา Ground mark ตามเส้นทาง';
+  if(lk && mode === 'route') setMode('view');
+  else if(mode === 'view') $('hint').textContent = lk ? HINT.locked : HINT.view;
+  renderList();
+}
 $('btnGm').addEventListener('click', () => setMode(mode === 'gm' ? 'view' : 'gm'));
 $('cgmList').addEventListener('change', e => {
   const i = +e.target.dataset.i; if(!cgm[i]) return;
@@ -417,6 +443,7 @@ hitLine.on('click', e => {
 
 $('plist').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;
+  if(RES) return status('เส้นทางล็อกอยู่ กด ↺ Reset ก่อนแก้ CP', true);
   const d = b.dataset;
   if(d.rm != null) pts.splice(+d.rm, 1);
   else if(d.up != null && +d.up > 0) [pts[+d.up - 1], pts[+d.up]] = [pts[+d.up], pts[+d.up - 1]];
@@ -469,7 +496,7 @@ $('qRes').addEventListener('click', e => {
 // ===== ตั้งค่า =====
 $('w').value = S.w; $('tas').value = S.tas; $('lbl').checked = S.lbl;
 $('lbl').addEventListener('change', () => { S.lbl = $('lbl').checked; saveS(); drawMarks(); });
-$('w').addEventListener('change', () => { S.w = Math.max(0.5, +$('w').value || 5); $('w').value = S.w; saveS(); RES = null; drawRoute(); refresh(); });
+$('w').addEventListener('change', () => { S.w = Math.max(0.5, +$('w').value || 5); $('w').value = S.w; saveS(); drawRoute(); RES ? analyze() : refresh(); });
 $('tas').addEventListener('change', () => { S.tas = Math.max(0, +$('tas').value || 0); saveS(); renderList(); renderResults(); });
 $('types').innerHTML = TOG.map(([k, t]) => `<label><input type="checkbox" data-k="${k}" ${S.types[k] ? 'checked' : ''}> ${t}</label>`).join('');
 $('types').addEventListener('change', e => { S.types[e.target.dataset.k] = e.target.checked; saveS(); });
@@ -619,7 +646,18 @@ function build(legs, marks, smp, W){
   return {legs, marks, prof, cum0, total: c, W, legMax};
 }
 // รวมผลจาก OSM/DEM กับ Ground mark ที่เพิ่มเอง (คำนวณใหม่ทุกครั้ง ไม่ต้องโหลดข้อมูลซ้ำ)
+const ptsKey = () => JSON.stringify(pts.map(p => [+p.lat.toFixed(6), +p.lng.toFixed(6)]));
+function saveRes(){
+  if(!RES) return LS.set('ska_res', null);
+  const {legs, ...rest} = RES;
+  LS.set('ska_res', Object.assign({}, rest, {key: ptsKey()}));
+}
+function loadRes(){
+  const r = LS.get('ska_res', null);
+  if(r && pts.length >= 2 && r.key === ptsKey()){ delete r.key; RES = Object.assign(r, {legs: mkLegs()}); }
+}
 function refresh(){
+  updateLock();
   if(pts.length < 2 || (!RES && !cgm.length)){ V = null; drawMarks(); renderResults(); renderCgm(); return; }
   const legs = RES ? RES.legs : mkLegs();
   const cm = cgm.map((g, ci) => {
@@ -663,6 +701,7 @@ async function analyze(){
     try{ smp = await terrain(legs, W, (d, n) => status(`กำลังดึงความสูงภูมิประเทศ ${d}/${n}…`)); }
     catch(e){ terrErr = ' • ดึงความสูงภูมิประเทศไม่สำเร็จ (' + e.message + ')'; }
     RES = build(legs, marks, smp, W);
+    saveRes();
     refresh();
     const n = RES.marks.filter(m => m.k !== 'terr').length;
     status(`พบ ${n} จุดสังเกต` + (osm.remark ? ' • เซิร์ฟเวอร์ตอบไม่ครบ ลองกดใหม่อีกครั้ง' : '') + terrErr);
@@ -827,6 +866,7 @@ $('del').addEventListener('click', () => {
 // ===== นำเข้า / ส่งออก =====
 $('gpxIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  if(RES) return status('เส้นทางล็อกอยู่ กด ↺ Reset ก่อนนำเข้า GPX', true);
   try{
     const doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
     const rte = [...doc.getElementsByTagName('rtept')], wpt = [...doc.getElementsByTagName('wpt')];
@@ -901,7 +941,8 @@ $('xTxt').addEventListener('click', async () => {
 $('xPrint').addEventListener('click', () => window.print());
 
 // ===== เริ่มต้น =====
-setMode(mode); renderList(); renderSaved(); fitAll(); showVar(); refresh();
+loadRes(); if(RES) mode = 'view';
+setMode(mode); renderSaved(); fitAll(); showVar(); refresh();
 }
 </script>
 </body>
