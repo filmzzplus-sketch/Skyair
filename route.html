@@ -117,6 +117,7 @@ aside h2:first-child{margin-top:0}
     </div>
     <div class="chips" id="types"></div>
     <div class="chips"><label><input type="checkbox" id="lbl"> แสดงเส้นแดง ระยะ และมุมบนแผนที่</label></div>
+    <p class="mute" style="font-size:13px;margin:6px 0 0">ตัวเลขบนแผนที่: ระยะจาก CP / จากต้นทาง (NM) • มุมแม่เหล็กจาก track</p>
     <button id="go">หา Ground mark ตามเส้นทาง</button>
     <p id="status" class="mute"></p>
 
@@ -312,7 +313,7 @@ function mark(k, lg, at, xt, p, info){
   const ac = Math.max(0, Math.min(lg.fl, at)), q = lg.pt(ac, 0), d = dist(q, p);
   const bq = d < 0.05 ? null : brg(q, p), rel = bq == null ? 0 : n180(bq - lg.tc);
   const vr = VAR(q.lat, q.lng), bm = bq == null ? null : norm(bq - vr);
-  return Object.assign({k, leg: lg.i, atf: ac, from0: lg.cum + ac*lg.sc, d, bq, bm, vr, rel, lat: p.lat, lng: p.lng}, info);
+  return Object.assign({k, leg: lg.i, atf: ac, fcp: ac*lg.sc, from0: lg.cum + ac*lg.sc, d, bq, bm, vr, rel, lat: p.lat, lng: p.lng}, info);
 }
 
 // ===== วาดเส้นทาง =====
@@ -677,7 +678,11 @@ const fromTxt = m => f1(m.from0) + ' NM';
 const dTxt = m => onTrk(m) ? 'บนเส้น track' : `${f1(m.d)} NM ${sideOf(m)}`;
 // มุม = ทิศจากจุดใกล้สุดบน track ไปหา Ground mark (°T / °M) และมุมเทียบกับแนว track
 const angMain = m => m.ang != null ? `ตัด track ${Math.round(m.ang)}°` : onTrk(m) ? '—' : `${pad3(m.bm)}°M`;
-const angSub = m => m.ang != null || onTrk(m) ? '' : `${Math.round(Math.abs(m.rel))}° ${sideOf(m)}ของ track • ${pad3(m.bq)}°T`;
+const angSub = m => m.ang != null || onTrk(m) ? '' : `${pad3(m.bq)}°T`;
+const cpTxt = m => f1(m.fcp) + ' NM';
+const cpName = m => pts[m.leg]?.name ?? 'CP';
+// ป้ายบนแผนที่: ระยะจาก CP / จากต้นทาง (ขาแรกสองค่าเท่ากัน แสดงค่าเดียว)
+const nmLbl = m => m.leg === 0 ? Math.round(m.from0) + ' NM' : `${Math.round(m.fcp)} / ${Math.round(m.from0)} NM`;
 const angTxt = m => [angMain(m), angSub(m)].filter(Boolean).join(' • ');
 
 function drawMarks(){
@@ -686,7 +691,7 @@ function drawMarks(){
   const used = new Set();   // ระยะที่เขียนบนแผนที่แล้ว (กันซ้ำ)
   V.marks.forEach((m, i) => {
     const T = TYPES[m.k], lg = V.legs[m.leg];
-    const ab = lg.pt(m.atf, 0), east = m.lng >= ab.lng, nm = Math.round(m.from0) + ' NM';
+    const ab = lg.pt(m.atf, 0), east = m.lng >= ab.lng, nm = nmLbl(m);
     const tip = dir => ({permanent:true, direction:dir, className:'lbl', offset:[dir === 'left' ? -8 : 8, 0]});
     if(!onTrk(m)){
       gmLayer.addLayer(L.polyline([[ab.lat, ab.lng], [m.lat, m.lng]], S.lbl
@@ -702,7 +707,7 @@ function drawMarks(){
       }
     }
     const mk = L.marker([m.lat, m.lng], {draggable: !!m.user, icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
-      .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${fromTxt(m)} จากต้นทาง • ${dTxt(m)}<br>มุม ${esc(angTxt(m))}` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
+      .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${cpTxt(m)} จาก ${esc(cpName(m))} • ${fromTxt(m)} จากต้นทาง<br>${dTxt(m)} • มุม ${esc(angTxt(m))}` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
     // มุมแม่เหล็กที่ปลายเส้น (ข้าง Ground mark) หรือระยะ ถ้าอยู่บนเส้น track
     if(S.lbl && !onTrk(m)) mk.bindTooltip(pad3(m.bm) + '°', tip(east ? 'right' : 'left'));
     else if(S.lbl && !used.has(Math.round(m.from0))){ used.add(Math.round(m.from0)); mk.bindTooltip(nm, tip('right')); }
@@ -725,13 +730,14 @@ function renderResults(){
     return `<article class="leg"><header>
       <h3>${esc(pts[lg.i]?.name ?? lg.a.name)} <span>→</span> ${esc(pts[lg.i + 1]?.name ?? lg.b.name)}</h3>
       <p class="meta"><b>MC ${pad3(lg.mc)}°</b> • TC ${pad3(lg.tc)}° • Var ${varTxt(lg.vr)} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm != null ? ` • พื้นสูงสุด ${ft(tm).toLocaleString()} ft` : ''}</p></header>
-      <div class="scroll"><table class="stack"><thead><tr><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track (°M)</th><th>ข้อมูล</th></tr></thead><tbody>
+      <div class="scroll"><table class="stack"><thead><tr><th>จาก CP</th><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track (°M)</th><th>ข้อมูล</th></tr></thead><tbody>
       ${rows.map(({m, i}) => `<tr data-m="${i}" class="${m.k}">
+        <td data-l="จาก ${esc(cpName(m))}"><b>${cpTxt(m)}</b>${tas ? `<small>${fmtMin(m.fcp/tas*60)} ชม.:นาที</small>` : ''}</td>
         <td data-l="จากต้นทาง"><b>${fromTxt(m)}</b>${tas ? `<small>${fmtMin(m.from0/tas*60)} ชม.:นาที</small>` : ''}</td>
         <td data-l="Ground mark"><span class="ic" style="--c:${TYPES[m.k].c}">${TYPES[m.k].s}</span><b>${esc(label(m))}</b><small>${esc(TYPES[m.k].t)}${m.user && m.k !== 'user' ? ' • เพิ่มเอง' : ''}</small></td>
         <td data-l="ห่างจาก track"><b>${dTxt(m)}</b></td>
         <td data-l="มุมจาก track"><b>${esc(angMain(m))}</b>${angSub(m) ? `<small>${esc(angSub(m))}</small>` : ''}</td>
-        <td data-l="ข้อมูล">${esc(detail(m))}</td></tr>`).join('') || `<tr><td colspan="5" class="mute">ไม่พบจุดสังเกตในแนว ±${W} NM</td></tr>`}
+        <td data-l="ข้อมูล">${esc(detail(m))}</td></tr>`).join('') || `<tr><td colspan="6" class="mute">ไม่พบจุดสังเกตในแนว ±${W} NM</td></tr>`}
       </tbody></table></div></article>`;
   }).join('');
   drawProfile();
@@ -836,7 +842,7 @@ $('xGpx').addEventListener('click', () => {
 const need = () => { if(!V){ status('กด "หา Ground mark" หรือเพิ่ม Ground mark เองก่อน', true); return false; } return true; };
 $('xWpt').addEventListener('click', () => {
   if(!need()) return;
-  share(`groundmarks-${stamp()}.gpx`, gpxWrap(V.marks.map(m => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lng.toFixed(6)}">${m.ele != null ? `<ele>${m.ele.toFixed(0)}</ele>` : ''}<name>${esc(label(m))}</name><desc>${esc([TYPES[m.k].t, fromTxt(m) + ' จากต้นทาง', dTxt(m), angTxt(m), detail(m)].filter(Boolean).join(' • '))}</desc></wpt>`).join('\n')), 'application/gpx+xml');
+  share(`groundmarks-${stamp()}.gpx`, gpxWrap(V.marks.map(m => `<wpt lat="${m.lat.toFixed(6)}" lon="${m.lng.toFixed(6)}">${m.ele != null ? `<ele>${m.ele.toFixed(0)}</ele>` : ''}<name>${esc(label(m))}</name><desc>${esc([TYPES[m.k].t, cpTxt(m) + ' จาก ' + cpName(m), fromTxt(m) + ' จากต้นทาง', dTxt(m), angTxt(m), detail(m)].filter(Boolean).join(' • '))}</desc></wpt>`).join('\n')), 'application/gpx+xml');
 });
 function rowsFor(){
   return V.marks.map(m => {
@@ -846,13 +852,13 @@ function rowsFor(){
 }
 $('xCsv').addEventListener('click', () => {
   if(!need()) return;
-  const head = ['ขา', 'MC', 'ระยะจากต้นทาง (NM)', 'เวลาจากต้นทาง', 'ประเภท', 'Ground mark', 'ห่างจาก track (NM)', 'ด้าน',
-    'มุมจาก track (°M)', 'มุมจาก track (°T)', 'มุมเทียบแนว track (°)', 'มุมตัด track (°)', 'ข้อมูล', 'Lat', 'Lon'];
+  const head = ['ขา', 'MC', 'ระยะจาก CP (NM)', 'เวลาจาก CP', 'ระยะจากต้นทาง (NM)', 'เวลาจากต้นทาง', 'ประเภท', 'Ground mark',
+    'ห่างจาก track (NM)', 'ด้าน', 'มุมจาก track (°M)', 'มุมจาก track (°T)', 'มุมตัด track (°)', 'ข้อมูล', 'Lat', 'Lon'];
   const rows = rowsFor().map(({leg, m}) => {
-    const off = !onTrk(m) && m.ang == null;
-    return [leg, pad3(V.legs[m.leg].mc), f1(m.from0), S.tas ? fmtMin(m.from0/S.tas*60) : '', TYPES[m.k].t, label(m),
+    const off = !onTrk(m) && m.ang == null, t = v => S.tas ? fmtMin(v/S.tas*60) : '';
+    return [leg, pad3(V.legs[m.leg].mc), f1(m.fcp), t(m.fcp), f1(m.from0), t(m.from0), TYPES[m.k].t, label(m),
       f1(m.d), onTrk(m) ? 'บนเส้น' : sideOf(m), off ? pad3(m.bm) : '', off ? pad3(m.bq) : '',
-      off ? Math.round(Math.abs(m.rel)) + ' ' + sideOf(m) : '', m.ang != null ? Math.round(m.ang) : '', detail(m), m.lat.toFixed(5), m.lng.toFixed(5)];
+      m.ang != null ? Math.round(m.ang) : '', detail(m), m.lat.toFixed(5), m.lng.toFixed(5)];
   });
   share(`groundmarks-${stamp()}.csv`, '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
 });
@@ -861,7 +867,7 @@ $('xTxt').addEventListener('click', async () => {
   const lines = [];
   V.legs.forEach(lg => {
     lines.push(`${pts[lg.i]?.name} → ${pts[lg.i + 1]?.name}  MC ${pad3(lg.mc)}° ${f1(lg.len)} NM`);
-    V.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${fromTxt(m)}  ${label(m)} (${TYPES[m.k].t})  ${dTxt(m)}  มุม ${angTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
+    V.marks.filter(m => m.leg === lg.i).forEach(m => lines.push(`  ${cpTxt(m)} จาก CP / ${fromTxt(m)} จากต้นทาง  ${label(m)} (${TYPES[m.k].t})  ${dTxt(m)}  มุม ${angTxt(m)}${detail(m) ? '  ' + detail(m) : ''}`));
     lines.push('');
   });
   const text = lines.join('\n');
