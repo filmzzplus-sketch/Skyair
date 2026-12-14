@@ -72,6 +72,8 @@ aside h2:first-child{margin-top:0}
 .tip{font-weight:700;font-size:13px;font-family:'IBM Plex Sans Thai',sans-serif}
 .gm{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--c);color:#fff;font-size:12px;line-height:1;border:2px solid #fff;box-shadow:0 1px 3px #0007}
 .leaflet-popup-content{font:14px/1.45 'IBM Plex Sans Thai',sans-serif}
+.leaflet-tooltip.lbl{background:transparent;border:0;box-shadow:none;padding:0;color:#dc2626;font:700 15px 'IBM Plex Sans Thai',sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff,0 0 1px #fff}
+.leaflet-tooltip.lbl::before{display:none}
 </style>
 <main>
   <section id="mapCol">
@@ -102,6 +104,7 @@ aside h2:first-child{margin-top:0}
       <label>Var (คำนวณอัตโนมัติ)<input id="vrOut" readonly tabindex="-1" value="—"></label>
     </div>
     <div class="chips" id="types"></div>
+    <div class="chips"><label><input type="checkbox" id="lbl"> แสดงเส้นแดง ระยะ และมุมบนแผนที่</label></div>
     <button id="go">หา Ground mark ตามเส้นทาง</button>
     <p id="status" class="mute"></p>
 
@@ -225,7 +228,7 @@ const TYPES = {
 };
 const TOG = [['peak','ภูเขา'],['apt','สนามบิน / ฮ.'],['road','ถนนสายหลัก'],['road2','ถนนสายรอง'],['rail','ทางรถไฟ'],['river','แม่น้ำ'],['water','อ่าง / บึง'],['town','ตัวเมือง']];
 
-const S = Object.assign({w:5, tas:90, base:''}, LS.get('ska_set', {}));
+const S = Object.assign({w:5, tas:90, base:'', lbl:true}, LS.get('ska_set', {}));
 S.types = Object.assign({peak:true, apt:true, road:true, road2:false, rail:true, river:true, water:true, town:true}, S.types || {});
 const saveS = () => LS.set('ska_set', S);
 let pts = LS.get('ska_pts', []);
@@ -410,7 +413,8 @@ $('qRes').addEventListener('click', e => {
 });
 
 // ===== ตั้งค่า =====
-$('w').value = S.w; $('tas').value = S.tas;
+$('w').value = S.w; $('tas').value = S.tas; $('lbl').checked = S.lbl;
+$('lbl').addEventListener('change', () => { S.lbl = $('lbl').checked; saveS(); drawMarks(); });
 $('w').addEventListener('change', () => { S.w = Math.max(0.5, +$('w').value || 5); $('w').value = S.w; saveS(); RES = null; drawRoute(); renderResults(); });
 $('tas').addEventListener('change', () => { S.tas = Math.max(0, +$('tas').value || 0); saveS(); renderList(); renderResults(); });
 $('types').innerHTML = TOG.map(([k, t]) => `<label><input type="checkbox" data-k="${k}" ${S.types[k] ? 'checked' : ''}> ${t}</label>`).join('');
@@ -533,6 +537,7 @@ function build(legs, marks, smp, W){
   const cum0 = []; let c = 0;
   legs.forEach(lg => { cum0.push(c); c += lg.len; });
   let prof = [];
+  const legMax = [];
   if(smp){
     const by = new Map();
     smp.forEach(s => {
@@ -543,13 +548,21 @@ function build(legs, marks, smp, W){
     });
     prof = [...by.values()].filter(o => o.c != null).sort((a, b) => a.cum - b.cum);
     legs.forEach(lg => {
-      let best = null;
-      smp.forEach(s => { if(s.leg === lg.i && s.ele != null && (!best || s.ele > best.ele)) best = s; });
-      if(best) marks.push(mark('terr', lg, best.at, best.xt, {lat: best.lat, lng: best.lng}, {name:'จุดสูงสุดในแนว', en:'', ele: best.ele}));
+      let best = null, sum = 0, n = 0;
+      smp.forEach(s => {
+        if(s.leg !== lg.i || s.ele == null) return;
+        if(!best || s.ele > best.ele) best = s;
+        if(s.xt === 0){ sum += s.ele; n++; }
+      });
+      if(!best) return;
+      legMax[lg.i] = best.ele;
+      // ใส่เป็น Ground mark เฉพาะเมื่อสูงกว่าพื้นบนเส้น track ชัดเจน (≥150 ft) ไม่ใช่พื้นราบ
+      if(n && ft(best.ele) - ft(sum/n) >= 150)
+        marks.push(mark('terr', lg, best.at, best.xt, {lat: best.lat, lng: best.lng}, {name:'จุดสูงสุดในแนว', en:'', ele: best.ele}));
     });
     marks.sort((a, b) => a.from0 - b.from0);
   }
-  return {legs, marks, prof, cum0, total: c, W};
+  return {legs, marks, prof, cum0, total: c, W, legMax};
 }
 function status(t, err){ $('status').textContent = t; $('status').className = err ? 'err' : 'mute'; }
 
@@ -608,14 +621,29 @@ const angTxt = m => [angMain(m), angSub(m)].filter(Boolean).join(' • ');
 function drawMarks(){
   gmLayer.clearLayers(); gmMarkers = [];
   if(!RES) return;
+  const used = new Set();   // ระยะที่เขียนบนแผนที่แล้ว (กันซ้ำ)
   RES.marks.forEach((m, i) => {
     const T = TYPES[m.k], lg = RES.legs[m.leg];
+    const ab = lg.pt(m.atf, 0), east = m.lng >= ab.lng, nm = Math.round(m.from0) + ' NM';
+    const tip = dir => ({permanent:true, direction:dir, className:'lbl', offset:[dir === 'left' ? -8 : 8, 0]});
     if(!onTrk(m)){
-      const ab = lg.pt(m.atf, 0);
-      gmLayer.addLayer(L.polyline([[ab.lat, ab.lng], [m.lat, m.lng]], {color: T.c, weight: 1.5, dashArray: '4 4', opacity: .85, interactive: false}));
+      gmLayer.addLayer(L.polyline([[ab.lat, ab.lng], [m.lat, m.lng]], S.lbl
+        ? {color:'#dc2626', weight:2.5, interactive:false}
+        : {color: T.c, weight: 1.5, dashArray: '4 4', opacity: .85, interactive: false}));
+      // ระยะจากต้นทางที่โคนเส้นบน track (ฝั่งตรงข้าม Ground mark)
+      // ไม่เขียนซ้ำ และไม่เขียนทับชื่อ CP (โคนเส้นอยู่ที่ CP พอดี)
+      const atCp = m.atf < 0.05 || m.atf > lg.fl - 0.05, key = Math.round(m.from0);
+      if(S.lbl){
+        const dot = L.circleMarker([ab.lat, ab.lng], {radius:3, color:'#dc2626', fillOpacity:1, interactive:false});
+        if(!atCp && !used.has(key)){ used.add(key); dot.bindTooltip(nm, tip(east ? 'left' : 'right')); }
+        gmLayer.addLayer(dot);
+      }
     }
     const mk = L.marker([m.lat, m.lng], {icon: L.divIcon({className:'', html:`<span class="gm" style="--c:${T.c}">${T.s}</span>`, iconSize:[22,22], iconAnchor:[11,11]})})
       .bindPopup(`<b>${esc(label(m))}</b><br>${esc(T.t)}<br>${fromTxt(m)} จากต้นทาง • ${dTxt(m)}<br>มุม ${esc(angTxt(m))}` + (detail(m) ? '<br>' + esc(detail(m)) : ''));
+    // มุมแม่เหล็กที่ปลายเส้น (ข้าง Ground mark) หรือระยะ ถ้าอยู่บนเส้น track
+    if(S.lbl && !onTrk(m)) mk.bindTooltip(pad3(m.bm) + '°', tip(east ? 'right' : 'left'));
+    else if(S.lbl && !used.has(Math.round(m.from0))){ used.add(Math.round(m.from0)); mk.bindTooltip(nm, tip('right')); }
     gmLayer.addLayer(mk); gmMarkers[i] = mk;
   });
 }
@@ -623,17 +651,17 @@ function renderResults(){
   if(!RES){ $('out').hidden = true; gmLayer.clearLayers(); gmMarkers = []; return; }
   $('out').hidden = false;
   const {legs, marks, total, W} = RES, tas = S.tas || 0;
-  const terrTop = marks.filter(m => m.k === 'terr').sort((a, b) => b.ele - a.ele)[0];
+  const tops = RES.legMax.filter(v => v != null), terrTop = tops.length ? Math.max(...tops) : null;
   $('sum').innerHTML = `<div class="kpi"><b>${f1(total)}</b><span>NM ทั้งเส้นทาง</span></div>
     <div class="kpi"><b>${tas ? fmtMin(total/tas*60) : '–'}</b><span>ชั่วโมง:นาที ที่ ${tas || '–'} kt (ไม่คิดลม)</span></div>
     <div class="kpi"><b>${marks.filter(m => m.k !== 'terr').length}</b><span>Ground mark ในแนว ±${W} NM</span></div>
-    <div class="kpi hi"><b>${terrTop ? ft(terrTop.ele).toLocaleString() + ' ft' : '–'}</b><span>พื้นสูงสุดในแนว ±${W} NM</span></div>`;
+    <div class="kpi hi"><b>${terrTop != null ? ft(terrTop).toLocaleString() + ' ft' : '–'}</b><span>พื้นสูงสุดในแนว ±${W} NM</span></div>`;
   $('legsOut').innerHTML = legs.map(lg => {
     const rows = marks.map((m, i) => ({m, i})).filter(o => o.m.leg === lg.i);
-    const tm = rows.find(o => o.m.k === 'terr');
+    const tm = RES.legMax[lg.i];
     return `<article class="leg"><header>
       <h3>${esc(pts[lg.i]?.name ?? lg.a.name)} <span>→</span> ${esc(pts[lg.i + 1]?.name ?? lg.b.name)}</h3>
-      <p class="meta"><b>MC ${pad3(lg.mc)}°</b> • TC ${pad3(lg.tc)}° • Var ${varTxt(lg.vr)} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm ? ` • พื้นสูงสุด ${ft(tm.m.ele).toLocaleString()} ft` : ''}</p></header>
+      <p class="meta"><b>MC ${pad3(lg.mc)}°</b> • TC ${pad3(lg.tc)}° • Var ${varTxt(lg.vr)} • ${f1(lg.len)} NM${tas ? ' • ' + fmtMin(lg.len/tas*60) : ''}${tm != null ? ` • พื้นสูงสุด ${ft(tm).toLocaleString()} ft` : ''}</p></header>
       <div class="scroll"><table class="stack"><thead><tr><th>จากต้นทาง</th><th>Ground mark</th><th>ห่างจาก track</th><th>มุมจาก track (°M)</th><th>ข้อมูล</th></tr></thead><tbody>
       ${rows.map(({m, i}) => `<tr data-m="${i}" class="${m.k}">
         <td data-l="จากต้นทาง"><b>${fromTxt(m)}</b>${tas ? `<small>${fmtMin(m.from0/tas*60)} ชม.:นาที</small>` : ''}</td>
